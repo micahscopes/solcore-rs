@@ -30,7 +30,7 @@ const REPOSITORY: &str = "https://github.com/ethdebug/format";
 const REPOSITORY_VARIABLE: &str = "SOLCORE_ETHDEBUG_FORMAT_REPO";
 const REQUIRE_VARIABLE: &str = "SOLCORE_REQUIRE_ETHDEBUG_SCHEMAS";
 
-/// Which schemas validate the type objects.
+/// Which schemas validate the emitted documents.
 #[derive(Clone, Copy)]
 pub enum SchemaSet {
     /// The 75 schema files of [`RELEASED_COMMIT`].
@@ -40,6 +40,9 @@ pub enum SchemaSet {
     /// request changes no other schema, so a document that validates here
     /// follows draft.3 everywhere except its type objects, which follow #424.
     DraftTypes,
+    /// [`Self::DraftTypes`] overlaid with the local 5.1 (`halt`) and 5.2
+    /// (`reference`) proposal schemas in `docs/ethdebug-proposals/schemas/`.
+    Proposals,
 }
 
 /// A compiled set of schemas, preloaded under their `$id`s so that validation
@@ -87,7 +90,7 @@ impl PinnedSchemas {
         let mut files = Vec::new();
         collect(&released, &mut files);
         assert_eq!(files.len(), 75, "released schema file count");
-        if matches!(set, SchemaSet::DraftTypes) {
+        if matches!(set, SchemaSet::DraftTypes | SchemaSet::Proposals) {
             files.retain(|file| {
                 let relative = file.strip_prefix(&released).unwrap();
                 relative != Path::new("type.schema.yaml") && !relative.starts_with("type")
@@ -102,6 +105,26 @@ impl PinnedSchemas {
             });
             assert_eq!(types.len(), 21, "draft type schema file count");
             files.extend(types);
+        }
+        if matches!(set, SchemaSet::Proposals) {
+            let proposals = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs/ethdebug-proposals/schemas");
+            let mut overlay = Vec::new();
+            collect(&proposals, &mut overlay);
+            assert_eq!(overlay.len(), 4, "proposal overlay schema file count");
+            let overlay_rel: std::collections::HashSet<PathBuf> = overlay
+                .iter()
+                .map(|file| file.strip_prefix(&proposals).unwrap().to_path_buf())
+                .collect();
+            let draft_root = draft.join("schemas");
+            files.retain(|file| {
+                let relative = file
+                    .strip_prefix(&released)
+                    .or_else(|_| file.strip_prefix(&draft_root))
+                    .unwrap();
+                !overlay_rel.contains(relative)
+            });
+            files.extend(overlay);
         }
         files.sort();
 

@@ -1049,7 +1049,7 @@ fn cli_ethdebug_files_validate_against_pinned_schemas() {
     fs::write(cross.join("main.sol"), ethdebug_output::CROSS_MAIN).unwrap();
     fs::write(cross.join("ops.sol"), ethdebug_output::CROSS_OPS).unwrap();
 
-    let schemas = PinnedSchemas::load(SchemaSet::DraftTypes);
+    let schemas = PinnedSchemas::load(SchemaSet::Proposals);
     let mut documents = 0;
     let mut sample = None;
     for source_dir in [&single, &cross] {
@@ -1166,7 +1166,10 @@ fn cli_ethdebug_names_the_draft_of_the_type_objects() {
     );
     let (output, _) = storage_fields();
     let resources = output.resources();
-    let expected_settings = serde_json::json!({ "ethdebugTypes": note });
+    let expected_settings = serde_json::json!({
+        "ethdebugTypes": note,
+        "ethdebugProposals": ethdebug::draft_types::PROPOSALS_DRAFT,
+    });
     assert_eq!(output.compilation()["settings"], expected_settings);
     assert_eq!(resources["compilation"]["settings"], expected_settings);
     assert_eq!(resources["compilation"], output.compilation());
@@ -1593,6 +1596,21 @@ fn assert_type_sets_differ() {
         released.validate(TYPE, &number).is_err(),
         "released draft.3 accepted a number"
     );
+    if let Some(proposals) = PinnedSchemas::load(SchemaSet::Proposals) {
+        let reference = serde_json::json!({
+            "kind": "reference",
+            "location": "memory",
+            "contains": { "type": { "kind": "string", "label": "string" } },
+        });
+        assert!(
+            draft.validate(TYPE, &reference).is_err(),
+            "#424 accepted a 5.2 reference type"
+        );
+        assert!(
+            proposals.validate(TYPE, &reference).is_ok(),
+            "proposals overlay rejected a 5.2 reference type"
+        );
+    }
 }
 
 #[test]

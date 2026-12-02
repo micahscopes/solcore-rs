@@ -19,9 +19,15 @@ pub const REVISION: &str = "e326f17117fbde383d33293d717236a65c394e97";
 /// documents alone can tell which draft the type objects follow.
 pub const TYPES_DRAFT: &str = "ethdebug/format#424 at e326f17117fbde383d33293d717236a65c394e97";
 
+/// Proposal overlay active on this branch (5.1 halt context, 5.2 reference type).
+pub const PROPOSALS_DRAFT: &str = "5.1-halt, 5.2-reference (docs/ethdebug-proposals/schemas)";
+
 /// The `settings` of the compilation object.
 pub(crate) fn compilation_settings() -> Value {
-    json!({ "ethdebugTypes": TYPES_DRAFT })
+    json!({
+        "ethdebugTypes": TYPES_DRAFT,
+        "ethdebugProposals": PROPOSALS_DRAFT,
+    })
 }
 
 /// A type, in place or by id.
@@ -108,6 +114,14 @@ pub enum TypeDesc {
     },
     Alias {
         label: Option<String>,
+        definition: Option<Definition>,
+        target: TypeRef,
+    },
+    /// A first-class typed reference to a value of `target` in `location`
+    /// (proposal 5.2: `memory<T>`, `storage<T>`, `calldata<T>`).
+    Reference {
+        label: Option<String>,
+        location: Option<String>,
         definition: Option<Definition>,
         target: TypeRef,
     },
@@ -238,6 +252,19 @@ impl TypeDesc {
                 target,
             } => {
                 let mut out = complex("alias", false, label.as_deref(), definition.as_ref());
+                out.insert("contains".to_owned(), target.wrapper());
+                Value::Object(out)
+            }
+            Self::Reference {
+                label,
+                location,
+                definition,
+                target,
+            } => {
+                let mut out = complex("reference", false, label.as_deref(), definition.as_ref());
+                if let Some(location) = location {
+                    out.insert("location".to_owned(), json!(location));
+                }
                 out.insert("contains".to_owned(), target.wrapper());
                 Value::Object(out)
             }
@@ -451,7 +478,10 @@ mod tests {
         assert!(TYPES_DRAFT.ends_with(REVISION));
         assert_eq!(
             compilation_settings(),
-            json!({ "ethdebugTypes": TYPES_DRAFT })
+            json!({
+                "ethdebugTypes": TYPES_DRAFT,
+                "ethdebugProposals": PROPOSALS_DRAFT,
+            })
         );
     }
 }

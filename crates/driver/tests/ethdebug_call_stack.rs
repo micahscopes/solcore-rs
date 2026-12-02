@@ -110,6 +110,7 @@ struct Facts {
     invoke: Option<Named>,
     ret: Option<Named>,
     revert: Option<Named>,
+    halt: Option<(Named, String)>,
     /// The source range of the `code` context.
     code: Option<SourceRange>,
 }
@@ -156,6 +157,9 @@ impl Document {
                     invoke: context.get("invoke").map(&named),
                     ret: context.get("return").map(&named),
                     revert: context.get("revert").map(&named),
+                    halt: context
+                        .get("halt")
+                        .map(|h| (named(h), h["kind"].as_str().expect("halt kind").to_owned())),
                     code: range_of(&context["code"]),
                 };
                 (instruction["offset"].as_u64().unwrap() as u32, facts)
@@ -473,6 +477,37 @@ fn check(code: &[u8], document: &Document, steps: &[Step], exit: Option<Exit>) -
                 say(format!(
                     "the revert names `{}`, but `{}` is on top",
                     reverted.identifier,
+                    stack
+                        .last()
+                        .map_or("nothing", |top| top.function.identifier.as_str())
+                ));
+            }
+        }
+        // Proposal 5.1: RETURN/STOP inside a function carries a `halt` naming
+        // the function on top with the matching kind.
+        let expected_halt = if open_before && opcode == RETURN {
+            Some("return")
+        } else if open_before && opcode == STOP {
+            Some("stop")
+        } else {
+            None
+        };
+        if expected_halt.is_some() != facts.halt.is_some() {
+            say(format!(
+                "halt mismatch at opcode {opcode:#x} (expected {expected_halt:?}, got {:?})",
+                facts.halt
+            ));
+        }
+        if let Some((halted, kind)) = &facts.halt {
+            if expected_halt != Some(kind.as_str()) {
+                say(format!(
+                    "halt kind `{kind}` does not match opcode {opcode:#x}"
+                ));
+            }
+            if stack.last().map(|top| &top.function) != Some(halted) {
+                say(format!(
+                    "the halt names `{}`, but `{}` is on top",
+                    halted.identifier,
                     stack
                         .last()
                         .map_or("nothing", |top| top.function.identifier.as_str())

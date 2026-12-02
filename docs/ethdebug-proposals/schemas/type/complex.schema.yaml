@@ -1,0 +1,80 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "schema:ethdebug/format/type/complex"
+
+title: ethdebug/format/type/complex
+description: |
+  Proposal overlay adding `reference` (5.2) to ethdebug/format/type/complex
+  (PR #424 at e326f17).
+
+type: object
+properties:
+  kind:
+    $ref: "#/$defs/Kind"
+required:
+  - kind
+
+allOf:
+  - if:
+      properties:
+        kind:
+          const: alias
+    then:
+      $ref: "schema:ethdebug/format/type/complex/alias"
+
+  - if:
+      properties:
+        kind:
+          const: array
+    then:
+      $ref: "schema:ethdebug/format/type/complex/array"
+
+  - if:
+      properties:
+        kind:
+          const: mapping
+    then:
+      $ref: "schema:ethdebug/format/type/complex/mapping"
+
+  - if:
+      properties:
+        kind:
+          const: struct
+    then:
+      $ref: "schema:ethdebug/format/type/complex/struct"
+
+  - if:
+      properties:
+        kind:
+          const: function
+    then:
+      $ref: "schema:ethdebug/format/type/complex/function"
+
+  - if:
+      properties:
+        kind:
+          const: variant
+    then:
+      $ref: "schema:ethdebug/format/type/complex/variant"
+
+  - if:
+      properties:
+        kind:
+          const: reference
+    then:
+      $ref: "schema:ethdebug/format/type/complex/reference"
+
+$defs:
+  Kind:
+    title: Known complex kind
+    description:
+      A schema for the values of `kind` reserved for known complex types
+      included in ethdebug/format (plus proposal 5.2 `reference`).
+    type: string
+    enum:
+      - alias
+      - array
+      - mapping
+      - struct
+      - function
+      - variant
+      - reference

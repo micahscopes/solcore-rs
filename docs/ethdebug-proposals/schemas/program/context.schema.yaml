@@ -1,0 +1,91 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "schema:ethdebug/format/program/context"
+
+title: ethdebug/format/program/context
+description: |
+  Proposal overlay adding `halt` (5.1) to ethdebug/format/program/context
+  (0.1.0-draft.3 at 952f1bd).
+
+type: object
+
+allOf:
+  - if:
+      required: ["name"]
+    then:
+      description: |
+        A label for distinguishing this context from others.
+      $ref: "schema:ethdebug/format/program/context/name"
+  - if:
+      required: ["code"]
+    then:
+      description: |
+        The context's corresponding source code range.
+      $ref: "schema:ethdebug/format/program/context/code"
+  - if:
+      required: ["variables"]
+    then:
+      description: |
+        Variable definitions, types, allocations known to exist in the context.
+      $ref: "schema:ethdebug/format/program/context/variables"
+  - if:
+      required: ["remark"]
+    then:
+      description: |
+        Human-readable context annotation. Not intended for compiler use.
+      $ref: "schema:ethdebug/format/program/context/remark"
+  - if:
+      required: ["pick"]
+    then:
+      description: |
+        Alternation between several possible contexts.
+      $ref: "schema:ethdebug/format/program/context/pick"
+  - if:
+      required: ["gather"]
+    then:
+      description: |
+        Collection of multiple known, separate contexts.
+      $ref: "schema:ethdebug/format/program/context/gather"
+  - if:
+      required: ["frame"]
+    then:
+      description: |
+        For use by compilers with multiple pipeline outputs (e.g., use of an
+        intermediary representation) to associate a
+        context with a particular compiler step.
+      $ref: "schema:ethdebug/format/program/context/frame"
+  - if:
+      required: ["invoke"]
+    then:
+      description: |
+        Indicates association with a function invocation (internal call,
+        external message call, or contract creation).
+      $ref: "schema:ethdebug/format/program/context/function/invoke"
+  - if:
+      required: ["return"]
+    then:
+      description: |
+        Indicates association with a successful function return.
+      $ref: "schema:ethdebug/format/program/context/function/return"
+  - if:
+      required: ["revert"]
+    then:
+      description: |
+        Indicates association with a function revert.
+      $ref: "schema:ethdebug/format/program/context/function/revert"
+  - if:
+      required: ["halt"]
+    then:
+      description: |
+        Indicates association with an EVM halt (`RETURN`, `STOP`, or `INVALID`)
+        inside a function call that terminates the current EVM call frame.
+      $ref: "schema:ethdebug/format/program/context/function/halt"
+  - if:
+      required: ["transform"]
+    then:
+      description: |
+        Compiler transformations applied to produce this instruction
+        (e.g., inlining, tail-call optimization). Additional
+        annotation — does not replace semantic contexts.
+      $ref: "schema:ethdebug/format/program/context/transform"
+
+unevaluatedProperties: false

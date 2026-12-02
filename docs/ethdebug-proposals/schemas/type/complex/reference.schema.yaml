@@ -1,0 +1,63 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "schema:ethdebug/format/type/complex/reference"
+
+title: ethdebug/format/type/complex/reference
+description: |
+  Schema representing a first-class typed reference to a value of the
+  `contains` type, optionally specialized to an EVM data location (such as
+  `memory<T>`, `storage<T>`, or `calldata<T>`).
+
+  Standard interpretation: the value itself is a handle/address in the
+  indicated data location pointing to a value of the `contains` type; how that
+  handle is dereferenced is governed by the realization / pointer layer.
+
+type: object
+properties:
+  label:
+    $ref: "schema:ethdebug/format/type/base#/$defs/Label"
+  class:
+    type: string
+    const: complex
+  kind:
+    type: string
+    const: reference
+  location:
+    type: string
+    title: Data location
+    description: |
+      EVM data location referenced by values of this type, when fixed by the
+      type (for example `memory` for `memory<T>`, `storage` for `storage<T>`,
+      `calldata` for `calldata<T>`). Optional for location-polymorphic
+      reference types.
+    enum:
+      - storage
+      - memory
+      - calldata
+      - transient
+      - code
+      - returndata
+  contains:
+    $ref: "schema:ethdebug/format/type/wrapper"
+  definition:
+    $ref: "schema:ethdebug/format/type/definition"
+
+required:
+  - kind
+  - contains
+
+examples:
+  - kind: reference
+    label: "memory<string>"
+    location: memory
+    contains:
+      type:
+        kind: string
+        label: string
+
+  - kind: reference
+    label: "storage<uint256>"
+    location: storage
+    contains:
+      type:
+        kind: number
+        label: uint256
