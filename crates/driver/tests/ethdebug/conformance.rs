@@ -26,6 +26,8 @@ struct Counts {
     with_range: usize,
     with_generated: usize,
     with_neither: usize,
+    with_halt: usize,
+    reference_types: usize,
     ranges: usize,
 }
 
@@ -36,6 +38,8 @@ impl Counts {
         self.with_range += other.with_range;
         self.with_generated += other.with_generated;
         self.with_neither += other.with_neither;
+        self.with_halt += other.with_halt;
+        self.reference_types += other.reference_types;
         self.ranges += other.ranges;
     }
 }
@@ -62,7 +66,7 @@ impl Counts {
 ///    information.
 #[test]
 fn every_emitted_document_conforms_to_the_format() {
-    let schemas = PinnedSchemas::load(SchemaSet::DraftTypes);
+    let schemas = PinnedSchemas::load(SchemaSet::Proposals);
     let total = Mutex::new(Counts::default());
     let cases = cases();
     let expected = 2 * cases.len();
@@ -72,17 +76,25 @@ fn every_emitted_document_conforms_to_the_format() {
         check_documents(&case.name, &output, schemas.as_ref());
         let programs = check_programs(&case.name, &output, &mut counts);
         check_types(&case.name, &output, &programs);
+        if let Some(types) = output.resources()["types"].as_object() {
+            counts.reference_types += types
+                .values()
+                .filter(|ty| ty["kind"] == "reference")
+                .count();
+        }
         check_bytecode_is_unchanged(&case.name, &case.dir, &output);
         total.lock().unwrap().add(&counts);
     });
     let counts = total.into_inner().unwrap();
     println!(
-        "{} programs, {} instructions: {} with a source range, {} with a generated source, {} with neither; {} source ranges",
+        "{} programs, {} instructions: {} with a source range, {} with a generated source, {} with neither; {} halts, {} reference types, {} source ranges",
         counts.programs,
         counts.instructions,
         counts.with_range,
         counts.with_generated,
         counts.with_neither,
+        counts.with_halt,
+        counts.reference_types,
         counts.ranges
     );
     // The corpus must exercise every kind of context, or the checks above can
@@ -93,6 +105,14 @@ fn every_emitted_document_conforms_to_the_format() {
         counts.programs
     );
     assert!(counts.with_range > 0 && counts.with_generated > 0 && counts.with_neither > 0);
+    assert!(
+        counts.with_halt > 0,
+        "expected at least one 5.1 halt context"
+    );
+    assert!(
+        counts.reference_types > 0,
+        "expected at least one 5.2 reference type"
+    );
 }
 
 /// Property 1.
@@ -207,8 +227,35 @@ fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value
                     .unwrap_or_default();
                 for key in context.keys() {
                     assert!(
-                        ["code", "variables", "invoke", "return", "revert"].contains(&key.as_str()),
+                        ["code", "variables", "invoke", "return", "revert", "halt"]
+                            .contains(&key.as_str()),
                         "{what}: unexpected `{key}` in {instruction}"
+                    );
+                }
+                if let Some(halt) = context.get("halt") {
+                    counts.with_halt += 1;
+                    let expected_mnemonic = match halt["kind"].as_str() {
+                        Some("return") => "RETURN",
+                        Some("stop") => "STOP",
+                        Some("invalid") => "INVALID",
+                        other => panic!("{what}: unexpected halt kind {other:?}: {instruction}"),
+                    };
+                    assert_eq!(
+                        instruction["operation"]["mnemonic"], expected_mnemonic,
+                        "{what}: `halt` on mismatched opcode: {instruction}"
+                    );
+                    assert!(
+                        halt["activation"]
+                            .as_str()
+                            .is_some_and(|text| !text.is_empty()),
+                        "{what}: `halt` without an activation: {instruction}"
+                    );
+                    assert!(
+                        halt["identifier"]
+                            .as_str()
+                            .is_some_and(|text| !text.is_empty())
+                            || halt.get("declaration").is_some(),
+                        "{what}: `halt` without a name: {instruction}"
                     );
                 }
                 for (key, opcode) in [

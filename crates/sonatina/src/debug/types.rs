@@ -263,6 +263,19 @@ impl<'db> TypeTable<'db> {
                 element: self.describe(env, *element)?,
             });
         }
+        if let [target] = args
+            && let Some(location) = ["memory", "storage", "calldata"]
+                .into_iter()
+                .find(|name| is_canonical_std_def_named(db, def, name))
+        {
+            let view = adt_view(db, def, args)?;
+            return Some(TypeDesc::Reference {
+                label: Some(label),
+                location: Some(location.to_owned()),
+                definition: Some(definition(env, view.adt)),
+                target: self.describe(env, *target)?,
+            });
+        }
 
         let view = adt_view(db, def, args)?;
         let definition = Some(definition(env, view.adt));
@@ -853,13 +866,15 @@ mod tests {
                     {"name": "y", "type": {"kind": "bytes", "label": "word"}},
                 ])
             );
-            // A reference is a struct of one word, as std defines it.
+            // A typed reference preserves both its data location and target type (proposal 5.2).
             let text = table.describe(&env, field("text")).unwrap().to_json();
             let text = resolved(&table, &text);
+            assert_eq!(text["kind"], "reference");
             assert_eq!(text["label"], "memory<string>");
+            assert_eq!(text["location"], "memory");
             assert_eq!(
                 text["contains"],
-                json!([{"type": {"kind": "bytes", "label": "word"}}])
+                json!({"type": {"kind": "string", "label": "string"}})
             );
             let nested = table.describe(&env, field("nested")).unwrap().to_json();
             assert_eq!(

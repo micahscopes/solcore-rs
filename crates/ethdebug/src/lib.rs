@@ -143,12 +143,31 @@ pub struct Function {
     pub activation: String,
 }
 
+/// The EVM halt category for [`Call::Halt`] (proposal 5.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HaltKind {
+    Return,
+    Stop,
+    Invalid,
+}
+
+impl HaltKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Return => "return",
+            Self::Stop => "stop",
+            Self::Invalid => "invalid",
+        }
+    }
+}
+
 /// A call event at an instruction. The context holds after the instruction has
 /// run, so a call is written on the `JUMP` of the caller and on the first
 /// instruction of the callee (a reader that applies the contexts of the
 /// instructions that ran takes the two, one step apart, for one entry), a return
-/// on the instruction that jumps back to the caller and a revert on the
-/// instruction that reverts the transaction.
+/// on the instruction that jumps back to the caller, a revert on the instruction
+/// that reverts the transaction, and a halt on a `RETURN`, `STOP`, or `INVALID`
+/// executed inside a function.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Call {
     /// The function, by its index in [`Program::functions`], has been entered by
@@ -159,6 +178,9 @@ pub enum Call {
     /// The function has reverted the transaction. The frames of its callers end
     /// with it.
     Revert(u32),
+    /// The function has halted the EVM call frame directly (`RETURN`, `STOP`,
+    /// or `INVALID`). The frames of its callers end with it.
+    Halt { function: u32, kind: HaltKind },
 }
 
 /// One bytecode and what is known about it.
@@ -444,10 +466,11 @@ pub fn program_json(program: &Program<'_>, sources: &[Source<'_>]) -> Result<Val
             .calls_at
             .binary_search_by_key(&(pc as u32), |(offset, _)| *offset)
         {
-            let (call, function) = match program.calls_at[at].1 {
-                Call::Invoke(function) => ("invoke", function),
-                Call::Return(function) => ("return", function),
-                Call::Revert(function) => ("revert", function),
+            let (call, function, halt_kind) = match program.calls_at[at].1 {
+                Call::Invoke(function) => ("invoke", function, None),
+                Call::Return(function) => ("return", function, None),
+                Call::Revert(function) => ("revert", function, None),
+                Call::Halt { function, kind } => ("halt", function, Some(kind)),
             };
             let function = &program.functions[function as usize];
             let mut facts = Map::new();
@@ -463,6 +486,9 @@ pub fn program_json(program: &Program<'_>, sources: &[Source<'_>]) -> Result<Val
             facts.insert("activation".to_owned(), json!(function.activation));
             if call == "invoke" {
                 facts.insert("jump".to_owned(), json!(true));
+            }
+            if let Some(kind) = halt_kind {
+                facts.insert("kind".to_owned(), json!(kind.as_str()));
             }
             context.insert(call.to_owned(), Value::Object(facts));
         }
@@ -581,7 +607,12 @@ fn check_calls(program: &Program<'_>, sources: &[Source<'_>]) -> Result<(), Erro
     }
     let functions = program.functions.len();
     for (offset, call) in program.calls_at {
-        let (Call::Invoke(function) | Call::Return(function) | Call::Revert(function)) = *call;
+        let function = match *call {
+            Call::Invoke(function)
+            | Call::Return(function)
+            | Call::Revert(function)
+            | Call::Halt { function, .. } => function,
+        };
         if function as usize >= functions {
             return Err(Error::new(format!(
                 "the call at {offset} names function {function}, but there are {functions}"
@@ -927,7 +958,10 @@ mod tests {
         let expected = json!({
             "id": "solcore-1",
             "compiler": {"name": "solcore", "version": "0.1.0"},
-            "settings": {"ethdebugTypes": TYPES_DRAFT},
+            "settings": {
+                "ethdebugTypes": TYPES_DRAFT,
+                "ethdebugProposals": draft_types::PROPOSALS_DRAFT,
+            },
             "sources": [
                 {"id": "0", "path": "main.sol", "contents": "0123456789", "language": "Core Solidity"},
                 {"id": "3", "path": "std/std.sol", "contents": "abc", "language": "Core Solidity"},

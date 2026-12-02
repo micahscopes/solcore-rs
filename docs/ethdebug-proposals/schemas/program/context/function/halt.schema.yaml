@@ -1,0 +1,69 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+$id: "schema:ethdebug/format/program/context/function/halt"
+
+title: ethdebug/format/program/context/function/halt
+description: |
+  This context indicates that the marked instruction terminates the current
+  EVM call frame directly (`RETURN`, `STOP`, or `INVALID`) from inside a
+  function call, without returning control to internal callers. Like `revert`,
+  it ends the innermost active invocation and unwinds its callers.
+
+type: object
+properties:
+  halt:
+    type: object
+
+    $ref: "schema:ethdebug/format/program/context/function"
+
+    properties:
+      kind:
+        type: string
+        title: Halt kind
+        description: |
+          The EVM halt category executed by this instruction:
+          - `return`: successful return of output bytes (`RETURN`)
+          - `stop`: successful halt with empty output (`STOP`)
+          - `invalid`: abnormal trap/unreachable halt (`INVALID`)
+        enum:
+          - return
+          - stop
+          - invalid
+
+      data:
+        type: object
+        title: Return data
+        description: |
+          Optional pointer to the returned output bytes (for `kind: "return"`).
+        properties:
+          pointer:
+            $ref: "schema:ethdebug/format/pointer"
+        required:
+          - pointer
+        additionalProperties: false
+
+      activation:
+        type: string
+        title: Activation identifier
+        description: |
+          Correlation identifier for the innermost activation this halt ends.
+          Matches the `activation` on the `invoke` that opened the same
+          activation; distinct activations carry distinct values, unique within
+          the program. Optional.
+
+    required:
+      - kind
+    unevaluatedProperties: false
+
+required:
+  - halt
+
+examples:
+  - halt:
+      identifier: "return_"
+      activation: "return_#0"
+      kind: "return"
+
+  - halt:
+      identifier: "stop_"
+      activation: "stop_#0"
+      kind: "stop"

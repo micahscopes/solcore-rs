@@ -37,14 +37,16 @@
 
 use std::collections::{HashMap, HashSet};
 
-use ethdebug::{Call, Function};
+use ethdebug::{Call, Function, HaltKind};
 
 use crate::{CompiledSection, FunctionKind, PcRange};
 
+const STOP: u8 = 0x00;
 const PUSH0: u8 = 0x5f;
 const JUMP: u8 = 0x56;
 const JUMPI: u8 = 0x57;
 const JUMPDEST: u8 = 0x5b;
+const RETURN: u8 = 0xf3;
 const REVERT: u8 = 0xfd;
 const INVALID: u8 = 0xfe;
 
@@ -185,6 +187,7 @@ pub(super) fn calls(
     let mut refused = HashSet::new();
     // The `JUMP` of each call, and the function it calls.
     let mut call_jumps: Vec<(u32, usize)> = Vec::new();
+    let mut never_return_pads = HashSet::new();
     for (at, opcode) in opcodes.iter().enumerate() {
         let (Some(target), Some(jump)) = (opcode.pushed, opcodes.get(at + 1)) else {
             continue;
@@ -216,6 +219,9 @@ pub(super) fn calls(
                 && block(jump.offset) == block(after.offset)
         });
         let call = jump.byte == JUMP && (resumes || never_returns);
+        if jump.byte == JUMP && never_returns {
+            never_return_pads.insert(opcodes[at + 2].offset);
+        }
         if call {
             call_jumps.push((jump.offset, function));
         } else {
@@ -301,6 +307,26 @@ pub(super) fn calls(
                     Call::Return(function as u32)
                 } else {
                     Call::Revert(function as u32)
+                },
+            ));
+        }
+    }
+    for opcode in &opcodes {
+        let kind = match opcode.byte {
+            RETURN => HaltKind::Return,
+            STOP => HaltKind::Stop,
+            INVALID if !never_return_pads.contains(&opcode.offset) => HaltKind::Invalid,
+            _ => continue,
+        };
+        if let Some(range) = range_at(opcode.offset)
+            && let Some(&function) = by_symbol.get(range.debug.func.as_str())
+            && described(function)
+        {
+            calls_at.push((
+                opcode.offset,
+                Call::Halt {
+                    function: function as u32,
+                    kind,
                 },
             ));
         }
@@ -549,7 +575,16 @@ mod tests {
                         (8, Call::Revert(1)),
                     ]
                 } else {
-                    vec![(0, Call::Invoke(0))]
+                    vec![
+                        (0, Call::Invoke(0)),
+                        (
+                            4,
+                            Call::Halt {
+                                function: 0,
+                                kind: HaltKind::Invalid,
+                            },
+                        ),
+                    ]
                 },
                 "the INVALID is in block {block}"
             );
