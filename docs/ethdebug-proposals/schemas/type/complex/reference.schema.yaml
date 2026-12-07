@@ -46,7 +46,8 @@ required:
   - contains
 
 examples:
-  - kind: reference
+  - class: complex
+    kind: reference
     label: "memory<string>"
     location: memory
     contains:
@@ -54,7 +55,8 @@ examples:
         kind: string
         label: string
 
-  - kind: reference
+  - class: complex
+    kind: reference
     label: "storage<uint256>"
     location: storage
     contains:

@@ -390,8 +390,10 @@ mod tests {
         }
     }
 
+    /// The calls as the compiler describes them by default, without the `halt`
+    /// context. A test of `halt` asks for it with [`described_with`].
     fn described(code: &[u8], map: Vec<PcRange>, functions: Vec<FunctionInfo>) -> Vec<(u32, Call)> {
-        described_with(code, map, functions, true)
+        described_with(code, map, functions, false)
     }
 
     fn described_with(
@@ -586,7 +588,7 @@ mod tests {
                 range((6, 9), "g", 0, Some(1), "revert"),
             ];
             assert_eq!(
-                described(&code, map, vec![info("f", 0), info("g", 0)]),
+                described_with(&code, map, vec![info("f", 0), info("g", 0)], true),
                 if call {
                     vec![
                         (0, Call::Invoke(0)),
@@ -628,7 +630,7 @@ mod tests {
             range((6, 9), "g", 0, Some(1), "revert"),
         ];
         assert_eq!(
-            described(&code, map, vec![info("f", 0), info("g", 7)]),
+            described_with(&code, map, vec![info("f", 0), info("g", 7)], true),
             vec![(0, Call::Invoke(0))]
         );
     }

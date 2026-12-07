@@ -332,7 +332,7 @@ mod tests {
     #[test]
     fn a_reference_says_that_it_is_a_complex_type() {
         let reference = TypeDesc::Reference {
-            label: Some("memory<string>".to_owned()),
+            label: Some("memory<uint256>".to_owned()),
             location: Some("memory".to_owned()),
             definition: None,
             target: number("uint256"),
@@ -341,7 +341,8 @@ mod tests {
         assert_eq!(json["class"], "complex");
         assert_eq!(json["kind"], "reference");
         assert_eq!(json["location"], "memory");
-        assert!(json["contains"]["type"].is_object());
+        assert_eq!(json["label"], "memory<uint256>");
+        assert_eq!(json["contains"]["type"]["label"], "uint256");
     }
 
     #[test]

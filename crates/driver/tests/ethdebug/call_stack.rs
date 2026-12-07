@@ -1293,8 +1293,8 @@ fn calls_fixture(label: &str, report: &Report) {
     );
 }
 
-/// With `--ethdebug-halt`, a `RETURN` or `STOP` inside a function has a `halt`
-/// that names the function on top of the stack, and the call stack is still the
+/// With `--ethdebug-halt`, a `RETURN`, `STOP` or `INVALID` inside a function has
+/// a `halt` that names the function on top of the stack, and the call stack is still the
 /// stack of the running code. Without the option no instruction has one.
 #[test]
 fn the_halt_contexts_of_the_experimental_option_agree_with_the_trace() {
@@ -1321,6 +1321,97 @@ fn the_halt_contexts_of_the_experimental_option_agree_with_the_trace() {
             .any(|facts| facts.halt.is_some()),
         "a halt context without the option"
     );
+}
+
+/// The check of a program made with `--ethdebug-halt` finds each of these
+/// faults: a `halt` that is left out, one that has the wrong kind, one that
+/// names the wrong function, one on an instruction that does not halt, and
+/// `halt` contexts in a document that was not made with the option.
+#[test]
+fn the_check_reports_a_halt_that_is_missing_or_wrong() {
+    let entry = ENTRIES
+        .iter()
+        .find(|entry| entry.fixture == "calls")
+        .unwrap();
+    let run = run_with(entry, &["--ethdebug", "--ethdebug-halt"]);
+    let chain = 0;
+    let doc = &run.runtime;
+    let (_, found) = problems(&entry.calls[chain], chain, &run, doc);
+    assert!(found.is_empty(), "the program as it is: {found:?}");
+
+    let executed: Vec<u32> = {
+        let mut pcs: Vec<u32> = Vec::new();
+        for step in &run.call_steps[chain] {
+            if !pcs.contains(&(step.pc as u32)) {
+                pcs.push(step.pc as u32);
+            }
+        }
+        pcs
+    };
+    let halting = executed
+        .iter()
+        .copied()
+        .find(|pc| doc.instructions[pc].halt.is_some())
+        .expect("an executed instruction with a halt");
+    // An executed instruction that is no halt.
+    let plain = executed
+        .iter()
+        .copied()
+        .find(|pc| doc.instructions[pc].halt.is_none())
+        .expect("an executed instruction without a halt");
+    let copy = |halt: bool| Document {
+        instructions: doc.instructions.clone(),
+        paths: doc.paths.clone(),
+        texts: doc.texts.clone(),
+        halt,
+    };
+
+    let mut missing = copy(true);
+    missing.instructions.get_mut(&halting).unwrap().halt = None;
+    let mut wrong_kind = copy(true);
+    let (_, kind) = wrong_kind
+        .instructions
+        .get_mut(&halting)
+        .unwrap()
+        .halt
+        .as_mut()
+        .unwrap();
+    *kind = if kind == "stop" { "invalid" } else { "stop" }.to_owned();
+    let mut wrong_function = copy(true);
+    let (named, _) = wrong_function
+        .instructions
+        .get_mut(&halting)
+        .unwrap()
+        .halt
+        .as_mut()
+        .unwrap();
+    named.identifier.push_str("_elsewhere");
+    let mut spurious = copy(true);
+    spurious.instructions.get_mut(&plain).unwrap().halt = doc.instructions[&halting].halt.clone();
+    let without_option = copy(false);
+
+    let faults: [(&str, &Document); 5] = [
+        ("without a halt", &missing),
+        ("with a halt of the wrong kind", &wrong_kind),
+        ("with a halt that names the wrong function", &wrong_function),
+        (
+            "with a halt on an instruction that does not halt",
+            &spurious,
+        ),
+        (
+            "with halts in a document made without the option",
+            &without_option,
+        ),
+    ];
+    for (what, document) in faults {
+        let (_, found) = problems(&entry.calls[chain], chain, &run, document);
+        println!(
+            "{what}: {} problems, the first: {}",
+            found.len(),
+            found.first().map_or("none", String::as_str)
+        );
+        assert!(!found.is_empty(), "a fault went unnoticed: {what}");
+    }
 }
 
 /// A checker that cannot fail proves nothing. Each of these faults of the

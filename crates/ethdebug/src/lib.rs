@@ -1292,6 +1292,82 @@ mod tests {
     }
 
     #[test]
+    fn program_writes_each_kind_of_halt_with_the_function_and_the_kind() {
+        let functions = [function("f", Some((0, 1, 3)))];
+        let json = with_calls(
+            &functions,
+            &[
+                (
+                    0,
+                    Call::Halt {
+                        function: 0,
+                        kind: HaltKind::Return,
+                    },
+                ),
+                (
+                    2,
+                    Call::Halt {
+                        function: 0,
+                        kind: HaltKind::Stop,
+                    },
+                ),
+                (
+                    3,
+                    Call::Halt {
+                        function: 0,
+                        kind: HaltKind::Invalid,
+                    },
+                ),
+            ],
+        )
+        .unwrap();
+        let instructions = json["instructions"].as_array().unwrap();
+        let halt = |kind: &str| {
+            json!({
+                "identifier": "f",
+                "declaration": {"source": {"id": "0"}, "range": {"offset": 1, "length": 3}},
+                "activation": "f#0",
+                "kind": kind,
+            })
+        };
+        // The range of the instruction stays, and a halt has a `kind` and no `jump`.
+        assert_eq!(
+            instructions[0]["context"],
+            json!({
+                "code": {"source": {"id": "0"}, "range": {"offset": 4, "length": 2}},
+                "halt": halt("return"),
+            })
+        );
+        assert_eq!(
+            instructions[1]["context"],
+            json!({
+                "code": {"source": {"id": "0"}, "range": {"offset": 4, "length": 2}},
+                "halt": halt("stop"),
+            })
+        );
+        assert_eq!(
+            instructions[2]["context"],
+            json!({"remark": "generated: entry", "halt": halt("invalid")})
+        );
+        // The other instructions say nothing about calls.
+        assert!(instructions[3].get("context").is_none());
+        // A halt names a function of the program like any other call.
+        let message = with_calls(
+            &functions,
+            &[(
+                0,
+                Call::Halt {
+                    function: 1,
+                    kind: HaltKind::Stop,
+                },
+            )],
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(message.contains("names function 1"), "{message}");
+    }
+
+    #[test]
     fn program_refuses_calls_that_do_not_fit_the_code() {
         let functions = [function("f", None)];
         let refused = |functions: &[Function], calls_at: &[(u32, Call)], expected: &str| {

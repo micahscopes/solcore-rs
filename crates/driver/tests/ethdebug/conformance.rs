@@ -241,6 +241,45 @@ fn the_reference_type_is_written_only_with_the_experimental_option() {
     check_the_default_follows_no_proposal(&case.name, &output);
 }
 
+/// Both options together name both proposals in the settings, and the
+/// compilation id differs from that of the default output and from that of each
+/// single option, so that the four outputs of one program are told apart.
+#[test]
+fn both_experimental_options_together_are_named_and_change_the_id() {
+    let proposals = PinnedSchemas::load(SchemaSet::Proposals);
+    let case = cases()
+        .into_iter()
+        .find(|case| case.name == "tests/ethdebug/calls")
+        .unwrap();
+
+    let both = compile(
+        &case.dir,
+        &["--ethdebug", "--ethdebug-halt", "--ethdebug-reference"],
+    );
+    check_documents(&case.name, &both, proposals.as_ref());
+    let mut counts = Counts::default();
+    check_programs(&case.name, &both, &mut counts, true);
+    assert!(counts.with_halt > 0, "expected a 5.1 halt context");
+    assert_eq!(
+        both.compilation()["settings"]["ethdebugProposals"],
+        "5.1-halt, 5.2-reference (docs/ethdebug-proposals/schemas)"
+    );
+
+    let both_id = both.compilation()["id"].clone();
+    for flags in [
+        &["--ethdebug"][..],
+        &["--ethdebug", "--ethdebug-halt"],
+        &["--ethdebug", "--ethdebug-reference"],
+    ] {
+        let single = compile(&case.dir, flags);
+        assert_ne!(
+            single.compilation()["id"],
+            both_id,
+            "the id of {flags:?} is the id of both options"
+        );
+    }
+}
+
 /// Property 1.
 fn check_documents(name: &str, output: &Output, schemas: Option<&PinnedSchemas>) {
     let Some(schemas) = schemas else { return };
