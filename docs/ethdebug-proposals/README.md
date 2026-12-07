@@ -23,6 +23,9 @@ proposals can be validated against real compiled contracts.
   - `data`: optional `{ pointer }` for `RETURN` output bytes when known
 
 ### 5.2 — Typed Data-Location References (`type/complex/reference`)
+- Written only with the experimental option `--ethdebug-reference` of the driver
+  (it needs `--ethdebug`). Without it, `memory<T>`, `storage<T>` and `calldata<T>`
+  are the structs that std defines, as in the default output.
 - Adds `"reference"` to `schema:ethdebug/format/type/complex#/$defs/Kind` and
   defines `schema:ethdebug/format/type/complex/reference`.
 - Represents first-class typed references such as `memory<T>`, `storage<T>`, and
@@ -39,11 +42,21 @@ proposals can be validated against real compiled contracts.
 
 ## End-to-End Validation
 
-The default output validates against the released schemas with the #424 types.
-The output of `--ethdebug --ethdebug-halt` validates against the same schemas
-overlaid with the schemas in this directory. Run the conformance and call-stack
-tests with required schema validation:
+The default output follows neither proposal: its documents are those of the draft,
+and they validate against the released schemas with the #424 types. The output of
+`--ethdebug --ethdebug-reference` validates against the released schemas too, since
+the type says that it is a complex type. The output of `--ethdebug --ethdebug-halt`
+validates against the same schemas overlaid with the schemas in this directory.
+`compilation.settings.ethdebugProposals` names the proposals that an output follows,
+and is absent from the default output. The options are part of the compilation id
+when they are on. Run the conformance and call-stack tests with required schema
+validation:
 
 ```bash
-SOLCORE_REQUIRE_ETHDEBUG_SCHEMAS=1 cargo test -p solcore-driver --test ethdebug_conformance --test ethdebug_call_stack
+SOLCORE_REQUIRE_ETHDEBUG_SCHEMAS=1 cargo test -p solcore-driver --test ethdebug
 ```
+
+The `ethdebug` test binary holds the conformance and call-stack tests. The
+schema checks are skipped when the schemas cannot be fetched, unless
+`SOLCORE_REQUIRE_ETHDEBUG_SCHEMAS=1` makes that an error, as in CI.
+

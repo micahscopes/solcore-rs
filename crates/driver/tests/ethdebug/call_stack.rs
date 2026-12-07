@@ -529,7 +529,7 @@ fn check(code: &[u8], document: &Document, steps: &[Step], exit: Option<Exit>) -
                 ));
             }
         }
-        // Proposal 5.1: RETURN/STOP inside a function carries a `halt` naming
+        // Proposal 5.1: RETURN, STOP and INVALID inside a function carry a `halt` naming
         // the function on top with the matching kind.
         // Without the option, there is none.
         let expected_halt = if !document.halt {
@@ -538,6 +538,8 @@ fn check(code: &[u8], document: &Document, steps: &[Step], exit: Option<Exit>) -
             Some("return")
         } else if open_before && opcode == STOP {
             Some("stop")
+        } else if open_before && opcode == INVALID {
+            Some("invalid")
         } else {
             None
         };
@@ -1300,14 +1302,14 @@ fn the_halt_contexts_of_the_experimental_option_agree_with_the_trace() {
         .iter()
         .find(|entry| entry.fixture == "calls")
         .unwrap();
-    let run = run_with(entry, &["--ethdebug", "--ethdebug-halt"]);
-    assert!(run.runtime.halt);
+    let halting = run_with(entry, &["--ethdebug", "--ethdebug-halt"]);
+    assert!(halting.runtime.halt);
     let mut halts = 0;
     for (at, plan) in entry.calls.iter().enumerate() {
-        let (_, found) = problems(plan, at, &run, &run.runtime);
+        let (_, found) = problems(plan, at, &halting, &halting.runtime);
         assert!(found.is_empty(), "{found:?}");
     }
-    for facts in run.runtime.instructions.values() {
+    for facts in halting.runtime.instructions.values() {
         halts += usize::from(facts.halt.is_some());
     }
     assert!(halts > 0, "no halt context in the program");

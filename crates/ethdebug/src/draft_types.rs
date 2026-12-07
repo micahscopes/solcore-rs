@@ -12,6 +12,8 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::Proposals;
+
 /// The commit of the pull request head that the type objects follow.
 pub const REVISION: &str = "e326f17117fbde383d33293d717236a65c394e97";
 
@@ -19,23 +21,32 @@ pub const REVISION: &str = "e326f17117fbde383d33293d717236a65c394e97";
 /// documents alone can tell which draft the type objects follow.
 pub const TYPES_DRAFT: &str = "ethdebug/format#424 at e326f17117fbde383d33293d717236a65c394e97";
 
-/// What `compilation.settings.ethdebugProposals` says by default: the type objects
-/// use the 5.2 reference type, which validates under the released schemas as a
-/// kind that a consumer does not know.
-pub const PROPOSALS_DRAFT: &str = "5.2-reference (docs/ethdebug-proposals/schemas)";
+/// Where the schemas of the proposals are, as `compilation.settings.ethdebugProposals`
+/// says after the names of the proposals that the documents follow.
+const PROPOSAL_SCHEMAS: &str = "docs/ethdebug-proposals/schemas";
 
-/// What it says when the programs also carry the 5.1 `halt` context, which the
-/// released context schema does not allow.
-pub const PROPOSALS_DRAFT_WITH_HALT: &str =
-    "5.1-halt, 5.2-reference (docs/ethdebug-proposals/schemas)";
+/// What `compilation.settings.ethdebugProposals` says when `proposals` are on, or
+/// `None` when none is: the names of the proposals that the documents follow, which
+/// the released format and the draft of the type objects do not have.
+pub fn proposals_note(proposals: Proposals) -> Option<String> {
+    let names: Vec<&str> = [
+        proposals.halt.then_some("5.1-halt"),
+        proposals.reference.then_some("5.2-reference"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!names.is_empty()).then(|| format!("{} ({PROPOSAL_SCHEMAS})", names.join(", ")))
+}
 
-/// The `settings` of the compilation object. With `halt`, the programs carry the
-/// 5.1 `halt` context.
-pub(crate) fn compilation_settings(halt: bool) -> Value {
-    json!({
-        "ethdebugTypes": TYPES_DRAFT,
-        "ethdebugProposals": if halt { PROPOSALS_DRAFT_WITH_HALT } else { PROPOSALS_DRAFT },
-    })
+/// The `settings` of the compilation object. They name the proposals that are on,
+/// and only those: with none, they are the settings of the draft.
+pub(crate) fn compilation_settings(proposals: Proposals) -> Value {
+    let mut settings = json!({ "ethdebugTypes": TYPES_DRAFT });
+    if let Some(note) = proposals_note(proposals) {
+        settings["ethdebugProposals"] = json!(note);
+    }
+    settings
 }
 
 /// A type, in place or by id.
@@ -502,16 +513,26 @@ mod tests {
     #[test]
     fn the_revision_is_part_of_the_note() {
         assert!(TYPES_DRAFT.ends_with(REVISION));
+        // With no proposal on, the settings are those of the draft.
         assert_eq!(
-            compilation_settings(false),
-            json!({
-                "ethdebugTypes": TYPES_DRAFT,
-                "ethdebugProposals": PROPOSALS_DRAFT,
-            })
+            compilation_settings(Proposals::default()),
+            json!({ "ethdebugTypes": TYPES_DRAFT })
         );
+        let both = Proposals {
+            halt: true,
+            reference: true,
+        };
         assert_eq!(
-            compilation_settings(true)["ethdebugProposals"],
-            PROPOSALS_DRAFT_WITH_HALT
+            compilation_settings(both)["ethdebugProposals"],
+            "5.1-halt, 5.2-reference (docs/ethdebug-proposals/schemas)"
+        );
+        let reference = Proposals {
+            halt: false,
+            reference: true,
+        };
+        assert_eq!(
+            proposals_note(reference).as_deref(),
+            Some("5.2-reference (docs/ethdebug-proposals/schemas)")
         );
     }
 }

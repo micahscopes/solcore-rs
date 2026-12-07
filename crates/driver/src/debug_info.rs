@@ -33,13 +33,13 @@ pub(crate) fn ethdebug_files(
     let mut sources = debug::sources(db, catalog)?;
     // The id names the inputs of the compiler. The synthetic generated sources are
     // made by the compiler, from the same inputs, so they are not part of it.
-    let id = compilation_id(opt_level, &sources);
+    let id = compilation_id(opt_level, proposals, &sources);
     debug::append_generated_sources(table, objects, &mut sources)?;
     let compilation = compilation(&id, &sources, proposals);
 
     // The programs name their types by id, so they are written first and the
     // resources document last, from the table they filled.
-    let mut resources = Resources::new();
+    let mut resources = Resources::with_proposals(proposals);
     let explain = std::env::var_os(EXPLAIN_VARIABLE).is_some();
     if explain {
         resources.explain();
@@ -58,7 +58,6 @@ pub(crate) fn ethdebug_files(
                 object,
                 environment,
                 &compilation,
-                proposals,
                 Some(&mut resources),
             )?;
             programs.push(json_file(
@@ -150,7 +149,7 @@ fn compilation<'a>(
         compiler_name: "solcore",
         compiler_version: COMPILER_VERSION,
         sources,
-        halt: proposals.halt,
+        proposals,
     }
 }
 
@@ -165,7 +164,10 @@ fn json_file(name: String, json: &serde_json::Value) -> Result<(String, String),
 /// optimization level and the path and text of each source, each length-prefixed.
 /// `sources` are the files that the compiler was given, without the synthetic
 /// generated sources, so that the id depends on the inputs alone.
-fn compilation_id(opt_level: OptLevel, sources: &[Source<'_>]) -> String {
+/// The id names the inputs of the compiler, and the options that change what it
+/// writes are inputs: a proposal that is on is part of it, and with none on the id
+/// is the one that the draft gives.
+fn compilation_id(opt_level: OptLevel, proposals: Proposals, sources: &[Source<'_>]) -> String {
     let mut data = Vec::new();
     let mut field = |text: &str| {
         data.extend((text.len() as u64).to_be_bytes());
@@ -173,6 +175,9 @@ fn compilation_id(opt_level: OptLevel, sources: &[Source<'_>]) -> String {
     };
     field(COMPILER_VERSION);
     field(opt_level_name(opt_level));
+    if let Some(note) = ethdebug::draft_types::proposals_note(proposals) {
+        field(&note);
+    }
     for source in sources {
         field(source.path);
         field(source.contents);

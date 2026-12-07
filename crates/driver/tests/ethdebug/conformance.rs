@@ -27,7 +27,6 @@ struct Counts {
     with_generated: usize,
     with_neither: usize,
     with_halt: usize,
-    reference_types: usize,
     ranges: usize,
 }
 
@@ -39,7 +38,6 @@ impl Counts {
         self.with_generated += other.with_generated;
         self.with_neither += other.with_neither;
         self.with_halt += other.with_halt;
-        self.reference_types += other.reference_types;
         self.ranges += other.ranges;
     }
 }
@@ -76,31 +74,19 @@ fn every_emitted_document_conforms_to_the_format() {
         check_documents(&case.name, &output, schemas.as_ref());
         let programs = check_programs(&case.name, &output, &mut counts, false);
         check_types(&case.name, &output, &programs);
-        if let Some(types) = output.resources()["types"].as_object() {
-            // A kind that the released schemas do not know must say that it is a
-            // complex type, or its `contains` is not found and the type is
-            // rejected.
-            for ty in types.values().filter(|ty| ty["kind"] == "reference") {
-                assert_eq!(ty["class"], "complex", "{}: {ty}", case.name);
-            }
-            counts.reference_types += types
-                .values()
-                .filter(|ty| ty["kind"] == "reference")
-                .count();
-        }
+        check_the_default_follows_no_proposal(&case.name, &output);
         check_bytecode_is_unchanged(&case.name, &case.dir, &output);
         total.lock().unwrap().add(&counts);
     });
     let counts = total.into_inner().unwrap();
     println!(
-        "{} programs, {} instructions: {} with a source range, {} with a generated source, {} with neither; {} halts, {} reference types, {} source ranges",
+        "{} programs, {} instructions: {} with a source range, {} with a generated source, {} with neither; {} halts, {} source ranges",
         counts.programs,
         counts.instructions,
         counts.with_range,
         counts.with_generated,
         counts.with_neither,
         counts.with_halt,
-        counts.reference_types,
         counts.ranges
     );
     // The corpus must exercise every kind of context, or the checks above can
@@ -114,10 +100,6 @@ fn every_emitted_document_conforms_to_the_format() {
     assert!(
         counts.with_halt == 0,
         "the default output has a 5.1 halt context, which the released schema rejects"
-    );
-    assert!(
-        counts.reference_types > 0,
-        "expected at least one 5.2 reference type"
     );
 }
 
@@ -159,20 +141,104 @@ fn the_halt_context_is_written_only_with_the_experimental_option() {
         });
         assert!(rejected, "the released schemas accepted a halt context");
     }
+    let halting_id = output.compilation()["id"].clone();
     assert_eq!(
         output.compilation()["settings"]["ethdebugProposals"],
-        ethdebug::draft_types::PROPOSALS_DRAFT_WITH_HALT
+        "5.1-halt (docs/ethdebug-proposals/schemas)"
     );
 
     let output = compile(&case.dir, &["--ethdebug"]);
+    // The option is an input of the compilation, so the id tells the outputs apart.
+    assert_ne!(output.compilation()["id"], halting_id);
     check_documents(&case.name, &output, released.as_ref());
     let mut counts = Counts::default();
     check_programs(&case.name, &output, &mut counts, false);
     assert_eq!(counts.with_halt, 0);
+    check_the_default_follows_no_proposal(&case.name, &output);
+}
+
+/// The default output follows no proposal: the settings are those of the draft,
+/// no program has a `halt` context and no type is a `reference`. The documents
+/// are then the ones that the draft writes, which validate against the released
+/// schemas.
+fn check_the_default_follows_no_proposal(name: &str, output: &Output) {
+    assert_eq!(
+        output.compilation()["settings"],
+        serde_json::json!({ "ethdebugTypes": ethdebug::TYPES_DRAFT }),
+        "{name}: the settings of the default output"
+    );
+    if let Some(types) = output.resources()["types"].as_object() {
+        assert!(
+            types.values().all(|ty| ty["kind"] != "reference"),
+            "{name}: the default output has a 5.2 reference type"
+        );
+    }
+    for contract in output.contracts() {
+        for (program, _) in output.programs(&contract) {
+            assert!(
+                program["instructions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|instruction| instruction["context"].get("halt").is_none()),
+                "{name}: the default output has a 5.1 halt context"
+            );
+        }
+    }
+}
+
+/// The `reference` kind of proposal 5.2 is written only with `--ethdebug-reference`.
+/// With it, `memory<T>` is a complex type that says so and names its location and
+/// its target, and the documents validate against the released schemas, where it
+/// is a kind that a consumer does not know, and against the same schemas overlaid
+/// with the proposal schemas. Without it, the same field is the struct that std
+/// defines.
+#[test]
+fn the_reference_type_is_written_only_with_the_experimental_option() {
+    let released = PinnedSchemas::load(SchemaSet::DraftTypes);
+    let proposals = PinnedSchemas::load(SchemaSet::Proposals);
+    let case = cases()
+        .into_iter()
+        .find(|case| case.name == "tests/ethdebug/types")
+        .unwrap();
+    let references = |output: &Output| -> Vec<Value> {
+        output.resources()["types"]
+            .as_object()
+            .map(|types| {
+                types
+                    .values()
+                    .filter(|ty| ty["kind"] == "reference")
+                    .cloned()
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+
+    let output = compile(&case.dir, &["--ethdebug", "--ethdebug-reference"]);
+    check_documents(&case.name, &output, released.as_ref());
+    check_documents(&case.name, &output, proposals.as_ref());
+    let found = references(&output);
+    assert!(!found.is_empty(), "no 5.2 reference type in the output");
+    for ty in &found {
+        // A kind that the released schemas do not know must say that it is a
+        // complex type, or its `contains` is not found and the type is rejected.
+        assert_eq!(ty["class"], "complex", "{ty}");
+        assert!(
+            ty["location"].is_string() && ty["contains"]["type"].is_object(),
+            "{ty}"
+        );
+    }
+    let referencing_id = output.compilation()["id"].clone();
     assert_eq!(
         output.compilation()["settings"]["ethdebugProposals"],
-        ethdebug::draft_types::PROPOSALS_DRAFT
+        "5.2-reference (docs/ethdebug-proposals/schemas)"
     );
+
+    let output = compile(&case.dir, &["--ethdebug"]);
+    assert_ne!(output.compilation()["id"], referencing_id);
+    check_documents(&case.name, &output, released.as_ref());
+    assert!(references(&output).is_empty());
+    check_the_default_follows_no_proposal(&case.name, &output);
 }
 
 /// Property 1.

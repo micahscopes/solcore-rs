@@ -11,6 +11,7 @@ mod types;
 
 use std::collections::BTreeMap;
 
+pub use ethdebug::Proposals;
 use ethdebug::{Compilation, Context, Environment, Program, Range, Source, Template, TypeDesc};
 use hull::origin::{GeneratedReason, ResolvedOrigin, SourceCatalog, SourceTable};
 use serde_json::Value;
@@ -26,17 +27,6 @@ const LANGUAGE: &str = "Core Solidity";
 // of a generated source are a label of the reason, in no language, and not Core
 // Solidity, so a debugger must not read them as such: `text` is plain text.
 const GENERATED_LANGUAGE: &str = "text";
-
-/// What the programs write that follows a proposal for the format, not the
-/// released format. Off by default: the default output validates against the
-/// released schemas.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Proposals {
-    /// The `halt` context of proposal 5.1 on a `RETURN`, `STOP` or `INVALID` inside
-    /// a function. The released context schema has no such key, so a program that
-    /// has one fails it.
-    pub halt: bool,
-}
 
 /// The types and pointer templates that the programs of one compilation refer
 /// to. Programs name every type by id, so the ids mean something only together
@@ -76,6 +66,15 @@ pub struct Binding {
 impl<'db> Resources<'db> {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Resources whose types follow the `proposals` that are on: with the `reference`
+    /// proposal, `memory<T>`, `storage<T>` and `calldata<T>` are described as a
+    /// reference to `T` and otherwise as the struct that std defines.
+    pub fn with_proposals(proposals: Proposals) -> Self {
+        let mut resources = Self::default();
+        resources.types.reference = proposals.reference;
+        resources
     }
 
     /// Starts recording [`Missing`] facts for the runtime programs written from
@@ -126,7 +125,6 @@ pub fn program_json<'db>(
     object: &CompiledObject,
     environment: Environment,
     compilation: &Compilation<'_>,
-    proposals: Proposals,
     resources: Option<&mut Resources<'db>>,
 ) -> Result<Value, String> {
     let section = match environment {
@@ -138,7 +136,12 @@ pub fn program_json<'db>(
         .and_then(|len| section.bytes.get(..len as usize))
         .ok_or_else(|| format!("`{}` has no code region", object.contract))?;
     let ranges = ranges(table, section, compilation.sources)?;
-    let calls = calls::calls(&|url| table.id(url), section, code, proposals.halt)?;
+    let calls = calls::calls(
+        &|url| table.id(url),
+        section,
+        code,
+        compilation.proposals.halt,
+    )?;
 
     // The create program has no variables. The runtime program lists the
     // contract's fields and, after each opcode, the parameters and locals in

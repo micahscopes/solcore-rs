@@ -36,9 +36,23 @@ pub struct Compilation<'a> {
     pub compiler_name: &'a str,
     pub compiler_version: &'a str,
     pub sources: &'a [Source<'a>],
-    /// The programs carry the `halt` context of proposal 5.1, which the released
-    /// format does not have; the settings say so.
+    /// The proposals that the documents follow; the settings say which.
+    pub proposals: Proposals,
+}
+
+/// The experimental proposals for the format that the documents can follow. Both
+/// are off by default, and with both off the documents are those of the draft,
+/// which validate against the released schemas.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Proposals {
+    /// The `halt` context of proposal 5.1 on a `RETURN`, `STOP` or `INVALID` inside
+    /// a function. The released context schema has no such key, so a program that
+    /// has one fails it.
     pub halt: bool,
+    /// The `reference` kind of proposal 5.2 for `memory<T>`, `storage<T>` and
+    /// `calldata<T>`, in place of the struct that std defines. It says that it is a
+    /// complex type, so it validates as a kind that a consumer does not know.
+    pub reference: bool,
 }
 
 /// Whether a program describes creation code or runtime code.
@@ -260,7 +274,7 @@ pub fn compilation_json(compilation: &Compilation<'_>) -> Value {
             "name": compilation.compiler_name,
             "version": compilation.compiler_version,
         },
-        "settings": draft_types::compilation_settings(compilation.halt),
+        "settings": draft_types::compilation_settings(compilation.proposals),
         "sources": sources,
     })
 }
@@ -957,15 +971,12 @@ mod tests {
             compiler_name: "solcore",
             compiler_version: "0.1.0",
             sources: &SOURCES,
-            halt: false,
+            proposals: Proposals::default(),
         };
         let expected = json!({
             "id": "solcore-1",
             "compiler": {"name": "solcore", "version": "0.1.0"},
-            "settings": {
-                "ethdebugTypes": TYPES_DRAFT,
-                "ethdebugProposals": draft_types::PROPOSALS_DRAFT,
-            },
+            "settings": {"ethdebugTypes": TYPES_DRAFT},
             "sources": [
                 {"id": "0", "path": "main.sol", "contents": "0123456789", "language": "Core Solidity"},
                 {"id": "3", "path": "std/std.sol", "contents": "abc", "language": "Core Solidity"},
@@ -990,7 +1001,7 @@ mod tests {
             compiler_name: "solcore",
             compiler_version: "0.1.0",
             sources: &[],
-            halt: false,
+            proposals: Proposals::default(),
         };
         let types = [
             TypeDesc::Struct {

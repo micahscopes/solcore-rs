@@ -69,6 +69,9 @@ pub struct TypeTable<'db> {
     failed: HashSet<Key<'db>>,
     /// The ids of the elementary descriptions, by the JSON they are written as.
     elementary: HashMap<String, u32>,
+    /// Describe `memory<T>`, `storage<T>` and `calldata<T>` as a reference (proposal
+    /// 5.2). Off, they are the structs that std defines.
+    pub(super) reference: bool,
 }
 
 enum Shape {
@@ -263,7 +266,8 @@ impl<'db> TypeTable<'db> {
                 element: self.describe(env, *element)?,
             });
         }
-        if let [target] = args
+        if self.reference
+            && let [target] = args
             && let Some(location) = ["memory", "storage", "calldata"]
                 .into_iter()
                 .find(|name| is_canonical_std_def_named(db, def, name))
@@ -866,9 +870,22 @@ mod tests {
                     {"name": "y", "type": {"kind": "bytes", "label": "word"}},
                 ])
             );
-            // A typed reference preserves both its data location and target type (proposal 5.2).
+            // A reference is a struct of one word, as std defines it.
             let text = table.describe(&env, field("text")).unwrap().to_json();
             let text = resolved(&table, &text);
+            assert_eq!(text["label"], "memory<string>");
+            assert_eq!(
+                text["contains"],
+                json!([{"type": {"kind": "bytes", "label": "word"}}])
+            );
+            // With proposal 5.2 it preserves both its data location and its target
+            // type.
+            let mut proposed = TypeTable {
+                reference: true,
+                ..TypeTable::default()
+            };
+            let text = proposed.describe(&env, field("text")).unwrap().to_json();
+            let text = resolved(&proposed, &text);
             assert_eq!(text["kind"], "reference");
             assert_eq!(text["class"], "complex");
             assert_eq!(text["label"], "memory<string>");

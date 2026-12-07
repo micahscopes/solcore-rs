@@ -61,6 +61,9 @@ pub(crate) struct Args {
     pub(crate) ethdebug: bool,
     /// Also writes the `halt` context of ethdebug proposal 5.1 (experimental).
     pub(crate) ethdebug_halt: bool,
+    /// Describes `memory<T>`, `storage<T>` and `calldata<T>` as the `reference`
+    /// type kind of ethdebug proposal 5.2 (experimental).
+    pub(crate) ethdebug_reference: bool,
     /// Optional top-level Yul object selection for strict-assembly output.
     pub(crate) emit_yul_object: Option<String>,
     /// Resource limits used by monomorphization and partial evaluation.
@@ -133,6 +136,7 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
     let mut opt_level = None;
     let mut ethdebug = false;
     let mut ethdebug_halt = false;
+    let mut ethdebug_reference = false;
     let mut emit_yul_object = None;
     let mut specialize_options = specialize::SpecializeOptions::default();
     let mut iter = args.into_iter();
@@ -278,6 +282,9 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
             }
             Some("--ethdebug-halt") => {
                 ethdebug_halt = true;
+            }
+            Some("--ethdebug-reference") => {
+                ethdebug_reference = true;
             }
             Some("--emit-yul-object") => {
                 let value = next_string_option_value(&mut iter, "--emit-yul-object", "NAME")?;
@@ -442,6 +449,9 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
     if ethdebug_halt && !ethdebug {
         return Err("--ethdebug-halt requires --ethdebug".to_owned());
     }
+    if ethdebug_reference && !ethdebug {
+        return Err("--ethdebug-reference requires --ethdebug".to_owned());
+    }
     // A debugger needs the bytecode the debug info describes.
     let emit_bin = emit_bin || ethdebug;
     if opt_level.is_some() && !emit_bin {
@@ -476,6 +486,7 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
         opt_level,
         ethdebug,
         ethdebug_halt,
+        ethdebug_reference,
         emit_yul_object,
         specialize_options,
     })))
@@ -712,6 +723,10 @@ Options:
                                       ethdebug/format proposal 5.1 on RETURN, STOP and INVALID
                                       inside functions. The released format has no such context, so
                                       the programs then fail the released schemas
+  --ethdebug-reference               Experimental, with --ethdebug: describe `memory<T>`, `storage<T>` and
+                                      `calldata<T>` as the `reference` type kind of
+                                      ethdebug/format proposal 5.2. Without it they are the structs
+                                      that std defines
   --emit-yul-object NAME             Select one top-level Yul object for --emit-yul
   --pe-fuel N                        Set partial-evaluation total work fuel (default: 8192)
   --pe-depth N                       Set specialization/evaluator depth (default: 128)

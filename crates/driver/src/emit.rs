@@ -156,6 +156,7 @@ fn collect_backend_outputs(
                 args.opt_level,
                 Proposals {
                     halt: args.ethdebug_halt,
+                    reference: args.ethdebug_reference,
                 },
             )
             .map_err(BackendFailure::Message)?

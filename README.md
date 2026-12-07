@@ -232,7 +232,13 @@ What the programs describe:
   option `--ethdebug-halt` also writes the `halt` context of format proposal 5.1 on a `RETURN`, `STOP` or
   `INVALID` inside a described function, naming the function on top of the stack
   (`docs/ethdebug-proposals`); the released format has no such context, so the
-  programs then fail its schemas. The code of a
+  programs then fail its schemas. The experimental option `--ethdebug-reference`
+  describes `memory<T>`, `storage<T>` and `calldata<T>` as the `reference` type
+  kind of format proposal 5.2 instead of the struct that std defines; the type says
+  that it is a complex type, so the released schemas accept it as a kind that they do
+  not know. With neither option the output is that of the draft; with one on,
+  `compilation.settings.ethdebugProposals` names it and the compilation id changes.
+  The code of a
   section is entered by the EVM, not by a call, and has no contexts. A
   function is described only when everything that closes its frame is known:
   none is described above `--opt-level 0`, and a function that a jump other than

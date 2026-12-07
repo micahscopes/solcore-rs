@@ -14,7 +14,10 @@
 //! steps, as one entry, as the format's reference compiler writes them and its
 //! viewer reads them. The context that says "the function returned" is written
 //! on the callee's `JUMP`, after which the caller runs, and the context that says
-//! "the function reverted" on the `REVERT`.
+//! "the function reverted" on the `REVERT`. With the experimental `halt` option,
+//! the `RETURN`, `STOP` or `INVALID` that ends the transaction inside a described
+//! function also has a `halt` context (proposal 5.1). The `INVALID` that ends the
+//! block of a call that never returns does not run and has none.
 //!
 //! A function is described all or nothing: it gets its `invoke` only when
 //! everything that closes the frame it opens is known. That takes
@@ -194,9 +197,6 @@ pub(super) fn calls(
         let (Some(target), Some(jump)) = (opcode.pushed, opcodes.get(at + 1)) else {
             continue;
         };
-        let Some(&function) = function_at.get(&target) else {
-            continue;
-        };
         if jump.byte != JUMP && jump.byte != JUMPI {
             continue;
         }
@@ -220,10 +220,15 @@ pub(super) fn calls(
                 && block(jump.offset).is_some()
                 && block(jump.offset) == block(after.offset)
         });
-        let call = jump.byte == JUMP && (resumes || never_returns);
+        // The `INVALID` that ends the block of a call that never returns is code that
+        // does not run, whether or not the callee has an entry that is described.
         if jump.byte == JUMP && never_returns {
             never_return_pads.insert(opcodes[at + 2].offset);
         }
+        let Some(&function) = function_at.get(&target) else {
+            continue;
+        };
+        let call = jump.byte == JUMP && (resumes || never_returns);
         if call {
             call_jumps.push((jump.offset, function));
         } else {
@@ -313,24 +318,26 @@ pub(super) fn calls(
             ));
         }
     }
-    for opcode in opcodes.iter().filter(|_| halt) {
-        let kind = match opcode.byte {
-            RETURN => HaltKind::Return,
-            STOP => HaltKind::Stop,
-            INVALID if !never_return_pads.contains(&opcode.offset) => HaltKind::Invalid,
-            _ => continue,
-        };
-        if let Some(range) = range_at(opcode.offset)
-            && let Some(&function) = by_symbol.get(range.debug.func.as_str())
-            && described(function)
-        {
-            calls_at.push((
-                opcode.offset,
-                Call::Halt {
-                    function: function as u32,
-                    kind,
-                },
-            ));
+    if halt {
+        for opcode in &opcodes {
+            let kind = match opcode.byte {
+                RETURN => HaltKind::Return,
+                STOP => HaltKind::Stop,
+                INVALID if !never_return_pads.contains(&opcode.offset) => HaltKind::Invalid,
+                _ => continue,
+            };
+            if let Some(range) = range_at(opcode.offset)
+                && let Some(&function) = by_symbol.get(range.debug.func.as_str())
+                && described(function)
+            {
+                calls_at.push((
+                    opcode.offset,
+                    Call::Halt {
+                        function: function as u32,
+                        kind,
+                    },
+                ));
+            }
         }
     }
     calls_at.sort_by_key(|(offset, _)| *offset);
@@ -602,6 +609,28 @@ mod tests {
                 "the INVALID is in block {block}"
             );
         }
+    }
+
+    #[test]
+    fn the_invalid_that_follows_a_call_is_not_a_halt_whether_or_not_the_callee_is_described() {
+        // `f` jumps to `g`, whose entry block is not the first block of its code, so
+        // `g` has no entry and the jump is no call. The `INVALID` that ends the
+        // block of the jump does not run, and is no halt of `f`.
+        let code = vec![
+            JUMPDEST, PUSH1, 5, JUMP, INVALID, JUMPDEST, PUSH0, PUSH0, REVERT,
+        ];
+        let map = vec![
+            range((0, 1), "f", 0, None, ""),
+            range((1, 3), "f", 0, Some(1), ""),
+            range((3, 4), "f", 0, Some(1), ""),
+            range((4, 5), "f", 0, Some(2), ""),
+            range((5, 6), "g", 0, None, ""),
+            range((6, 9), "g", 0, Some(1), "revert"),
+        ];
+        assert_eq!(
+            described(&code, map, vec![info("f", 0), info("g", 7)]),
+            vec![(0, Call::Invoke(0))]
+        );
     }
 
     #[test]

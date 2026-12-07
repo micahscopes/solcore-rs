@@ -1164,10 +1164,7 @@ fn cli_ethdebug_names_the_draft_of_the_type_objects() {
     );
     let (output, _) = storage_fields();
     let resources = output.resources();
-    let expected_settings = serde_json::json!({
-        "ethdebugTypes": note,
-        "ethdebugProposals": ethdebug::draft_types::PROPOSALS_DRAFT,
-    });
+    let expected_settings = serde_json::json!({ "ethdebugTypes": note });
     assert_eq!(output.compilation()["settings"], expected_settings);
     assert_eq!(resources["compilation"]["settings"], expected_settings);
     assert_eq!(resources["compilation"], output.compilation());
