@@ -125,6 +125,9 @@ struct Document {
     instructions: BTreeMap<u32, Facts>,
     paths: HashMap<u64, String>,
     texts: HashMap<u64, String>,
+    /// The compilation was made with `--ethdebug-halt`: the programs have the
+    /// `halt` context of proposal 5.1.
+    halt: bool,
 }
 
 impl Document {
@@ -173,6 +176,9 @@ impl Document {
             instructions,
             texts: field("contents"),
             paths,
+            halt: output.compilation()["settings"]["ethdebugProposals"]
+                .as_str()
+                .is_some_and(|text| text.contains("5.1-halt")),
         }
     }
 
@@ -525,7 +531,10 @@ fn check(code: &[u8], document: &Document, steps: &[Step], exit: Option<Exit>) -
         }
         // Proposal 5.1: RETURN/STOP inside a function carries a `halt` naming
         // the function on top with the matching kind.
-        let expected_halt = if open_before && opcode == RETURN {
+        // Without the option, there is none.
+        let expected_halt = if !document.halt {
+            None
+        } else if open_before && opcode == RETURN {
             Some("return")
         } else if open_before && opcode == STOP {
             Some("stop")
@@ -997,8 +1006,12 @@ struct Run {
 }
 
 fn run(entry: &Entry) -> Run {
+    run_with(entry, &["--ethdebug"])
+}
+
+fn run_with(entry: &Entry, flags: &[&str]) -> Run {
     let dir = repo_root().join("tests/ethdebug").join(entry.fixture);
-    let output = compile(&dir, &["--ethdebug"]);
+    let output = compile(&dir, flags);
     let [(creation_json, creation_code), (runtime_json, runtime_code)] =
         output.programs(entry.contract);
     let creation = Document::read(&output, &creation_json);
@@ -1278,6 +1291,36 @@ fn calls_fixture(label: &str, report: &Report) {
     );
 }
 
+/// With `--ethdebug-halt`, a `RETURN` or `STOP` inside a function has a `halt`
+/// that names the function on top of the stack, and the call stack is still the
+/// stack of the running code. Without the option no instruction has one.
+#[test]
+fn the_halt_contexts_of_the_experimental_option_agree_with_the_trace() {
+    let entry = ENTRIES
+        .iter()
+        .find(|entry| entry.fixture == "calls")
+        .unwrap();
+    let run = run_with(entry, &["--ethdebug", "--ethdebug-halt"]);
+    assert!(run.runtime.halt);
+    let mut halts = 0;
+    for (at, plan) in entry.calls.iter().enumerate() {
+        let (_, found) = problems(plan, at, &run, &run.runtime);
+        assert!(found.is_empty(), "{found:?}");
+    }
+    for facts in run.runtime.instructions.values() {
+        halts += usize::from(facts.halt.is_some());
+    }
+    assert!(halts > 0, "no halt context in the program");
+    assert!(
+        !run(entry)
+            .runtime
+            .instructions
+            .values()
+            .any(|facts| facts.halt.is_some()),
+        "a halt context without the option"
+    );
+}
+
 /// A checker that cannot fail proves nothing. Each of these faults of the
 /// program is found: a `return` and an `invoke` that are left out, an `invoke`
 /// at a branch inside a function, a `return` at a `JUMP` that returns nowhere,
@@ -1315,6 +1358,7 @@ fn the_check_reports_a_program_with_a_fault() {
         instructions: document.instructions.clone(),
         paths: document.paths.clone(),
         texts: document.texts.clone(),
+        halt: document.halt,
     };
     let first_with = |at: usize, wanted: &dyn Fn(&Facts) -> bool| -> u32 {
         executed(at)

@@ -8,7 +8,7 @@ use std::{
 use hir::{diag::Diagnostic, input::SourceFile};
 use hull::origin::{SourceCatalog, SourceTable};
 use nameres::ModuleId;
-use sonatina::{CompileOptions, CompiledObject, OptLevel};
+use sonatina::{CompileOptions, CompiledObject, OptLevel, debug::Proposals};
 use url::Url;
 
 use crate::{
@@ -148,8 +148,17 @@ fn collect_backend_outputs(
             let table = SourceTable::from_program(db, &program);
             let catalog = SourceCatalog::new(&table, |url| display_path(db, url))
                 .map_err(BackendFailure::Message)?;
-            ethdebug_files(db, &catalog, &program, &objects, args.opt_level)
-                .map_err(BackendFailure::Message)?
+            ethdebug_files(
+                db,
+                &catalog,
+                &program,
+                &objects,
+                args.opt_level,
+                Proposals {
+                    halt: args.ethdebug_halt,
+                },
+            )
+            .map_err(BackendFailure::Message)?
         } else {
             Vec::new()
         };

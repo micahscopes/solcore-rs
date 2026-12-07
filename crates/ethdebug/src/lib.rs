@@ -36,6 +36,9 @@ pub struct Compilation<'a> {
     pub compiler_name: &'a str,
     pub compiler_version: &'a str,
     pub sources: &'a [Source<'a>],
+    /// The programs carry the `halt` context of proposal 5.1, which the released
+    /// format does not have; the settings say so.
+    pub halt: bool,
 }
 
 /// Whether a program describes creation code or runtime code.
@@ -257,7 +260,7 @@ pub fn compilation_json(compilation: &Compilation<'_>) -> Value {
             "name": compilation.compiler_name,
             "version": compilation.compiler_version,
         },
-        "settings": draft_types::compilation_settings(),
+        "settings": draft_types::compilation_settings(compilation.halt),
         "sources": sources,
     })
 }
@@ -954,6 +957,7 @@ mod tests {
             compiler_name: "solcore",
             compiler_version: "0.1.0",
             sources: &SOURCES,
+            halt: false,
         };
         let expected = json!({
             "id": "solcore-1",
@@ -986,6 +990,7 @@ mod tests {
             compiler_name: "solcore",
             compiler_version: "0.1.0",
             sources: &[],
+            halt: false,
         };
         let types = [
             TypeDesc::Struct {

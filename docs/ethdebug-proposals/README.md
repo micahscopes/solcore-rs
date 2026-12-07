@@ -8,6 +8,10 @@ proposals can be validated against real compiled contracts.
 ## Included Proposals
 
 ### 5.1 — Function Halt Context (`program/context/function/halt`)
+- Written only with the experimental option `--ethdebug-halt` of the driver (it
+  needs `--ethdebug`). The released context schema allows no `halt` key
+  (`unevaluatedProperties: false`), so the default output has none and validates
+  against the released schemas.
 - Adds an optional `halt` property to `schema:ethdebug/format/program/context`.
 - Marks an EVM halting instruction (`RETURN`, `STOP`, or `INVALID`) executed
   inside an internal function call, carrying:
@@ -29,9 +33,16 @@ proposals can be validated against real compiled contracts.
   - `contains`: `{ type: <T> }` (the referenced target type)
   - `label`, `class`, `definition`: standard complex type metadata
 
+- The type is written with `"class": "complex"`, so that it validates under the
+  released schemas and the type rewrite (ethdebug/format#424) as a kind that a
+  consumer does not know, with or without this overlay.
+
 ## End-to-End Validation
 
-Run the conformance and call-stack tests with required schema validation:
+The default output validates against the released schemas with the #424 types.
+The output of `--ethdebug --ethdebug-halt` validates against the same schemas
+overlaid with the schemas in this directory. Run the conformance and call-stack
+tests with required schema validation:
 
 ```bash
 SOLCORE_REQUIRE_ETHDEBUG_SCHEMAS=1 cargo test -p solcore-driver --test ethdebug_conformance --test ethdebug_call_stack

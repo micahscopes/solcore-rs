@@ -66,7 +66,7 @@ impl Counts {
 ///    information.
 #[test]
 fn every_emitted_document_conforms_to_the_format() {
-    let schemas = PinnedSchemas::load(SchemaSet::Proposals);
+    let schemas = PinnedSchemas::load(SchemaSet::DraftTypes);
     let total = Mutex::new(Counts::default());
     let cases = cases();
     let expected = 2 * cases.len();
@@ -74,7 +74,7 @@ fn every_emitted_document_conforms_to_the_format() {
         let mut counts = Counts::default();
         let output = compile(&case.dir, &["--ethdebug"]);
         check_documents(&case.name, &output, schemas.as_ref());
-        let programs = check_programs(&case.name, &output, &mut counts);
+        let programs = check_programs(&case.name, &output, &mut counts, false);
         check_types(&case.name, &output, &programs);
         if let Some(types) = output.resources()["types"].as_object() {
             // A kind that the released schemas do not know must say that it is a
@@ -112,12 +112,66 @@ fn every_emitted_document_conforms_to_the_format() {
     );
     assert!(counts.with_range > 0 && counts.with_generated > 0 && counts.with_neither > 0);
     assert!(
-        counts.with_halt > 0,
-        "expected at least one 5.1 halt context"
+        counts.with_halt == 0,
+        "the default output has a 5.1 halt context, which the released schema rejects"
     );
     assert!(
         counts.reference_types > 0,
         "expected at least one 5.2 reference type"
+    );
+}
+
+/// The `halt` context of proposal 5.1 is written only with `--ethdebug-halt`. With
+/// it, the documents validate against the released schemas overlaid with the
+/// proposal schemas, and the programs that have a `halt` fail the released ones;
+/// without it, the same program has none and validates against the released
+/// schemas.
+#[test]
+fn the_halt_context_is_written_only_with_the_experimental_option() {
+    let released = PinnedSchemas::load(SchemaSet::DraftTypes);
+    let proposals = PinnedSchemas::load(SchemaSet::Proposals);
+    let case = cases()
+        .into_iter()
+        .find(|case| case.name == "tests/ethdebug/calls")
+        .unwrap();
+
+    let output = compile(&case.dir, &["--ethdebug", "--ethdebug-halt"]);
+    check_documents(&case.name, &output, proposals.as_ref());
+    let mut counts = Counts::default();
+    check_programs(&case.name, &output, &mut counts, true);
+    assert!(
+        counts.with_halt > 0,
+        "expected at least one 5.1 halt context"
+    );
+    if let Some(released) = &released {
+        let rejected = output.contracts().into_iter().any(|contract| {
+            output.programs(&contract).into_iter().any(|(program, _)| {
+                let has_halt = program["instructions"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|instruction| instruction["context"].get("halt").is_some());
+                has_halt
+                    && released
+                        .validate("schema:ethdebug/format/program", &program)
+                        .is_err()
+            })
+        });
+        assert!(rejected, "the released schemas accepted a halt context");
+    }
+    assert_eq!(
+        output.compilation()["settings"]["ethdebugProposals"],
+        ethdebug::draft_types::PROPOSALS_DRAFT_WITH_HALT
+    );
+
+    let output = compile(&case.dir, &["--ethdebug"]);
+    check_documents(&case.name, &output, released.as_ref());
+    let mut counts = Counts::default();
+    check_programs(&case.name, &output, &mut counts, false);
+    assert_eq!(counts.with_halt, 0);
+    assert_eq!(
+        output.compilation()["settings"]["ethdebugProposals"],
+        ethdebug::draft_types::PROPOSALS_DRAFT
     );
 }
 
@@ -151,7 +205,7 @@ fn check_documents(name: &str, output: &Output, schemas: Option<&PinnedSchemas>)
 
 /// Properties 2 to 5, for the creation and runtime program of each contract.
 /// Returns the programs for the checks that follow.
-fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value> {
+fn check_programs(name: &str, output: &Output, counts: &mut Counts, halt: bool) -> Vec<Value> {
     let compilation = output.compilation();
     let sources: BTreeMap<u64, &str> = compilation["sources"]
         .as_array()
@@ -231,10 +285,15 @@ fn check_programs(name: &str, output: &Output, counts: &mut Counts) -> Vec<Value
                     .as_object()
                     .cloned()
                     .unwrap_or_default();
+                // The released format has no `halt` context: it is written only with
+                // the experimental option.
+                let halt_key = halt.then_some("halt");
                 for key in context.keys() {
                     assert!(
-                        ["code", "variables", "invoke", "return", "revert", "halt"]
-                            .contains(&key.as_str()),
+                        ["code", "variables", "invoke", "return", "revert"]
+                            .into_iter()
+                            .chain(halt_key)
+                            .any(|allowed| allowed == key.as_str()),
                         "{what}: unexpected `{key}` in {instruction}"
                     );
                 }

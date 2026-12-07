@@ -19,14 +19,22 @@ pub const REVISION: &str = "e326f17117fbde383d33293d717236a65c394e97";
 /// documents alone can tell which draft the type objects follow.
 pub const TYPES_DRAFT: &str = "ethdebug/format#424 at e326f17117fbde383d33293d717236a65c394e97";
 
-/// Proposal overlay active on this branch (5.1 halt context, 5.2 reference type).
-pub const PROPOSALS_DRAFT: &str = "5.1-halt, 5.2-reference (docs/ethdebug-proposals/schemas)";
+/// What `compilation.settings.ethdebugProposals` says by default: the type objects
+/// use the 5.2 reference type, which validates under the released schemas as a
+/// kind that a consumer does not know.
+pub const PROPOSALS_DRAFT: &str = "5.2-reference (docs/ethdebug-proposals/schemas)";
 
-/// The `settings` of the compilation object.
-pub(crate) fn compilation_settings() -> Value {
+/// What it says when the programs also carry the 5.1 `halt` context, which the
+/// released context schema does not allow.
+pub const PROPOSALS_DRAFT_WITH_HALT: &str =
+    "5.1-halt, 5.2-reference (docs/ethdebug-proposals/schemas)";
+
+/// The `settings` of the compilation object. With `halt`, the programs carry the
+/// 5.1 `halt` context.
+pub(crate) fn compilation_settings(halt: bool) -> Value {
     json!({
         "ethdebugTypes": TYPES_DRAFT,
-        "ethdebugProposals": PROPOSALS_DRAFT,
+        "ethdebugProposals": if halt { PROPOSALS_DRAFT_WITH_HALT } else { PROPOSALS_DRAFT },
     })
 }
 
@@ -495,11 +503,15 @@ mod tests {
     fn the_revision_is_part_of_the_note() {
         assert!(TYPES_DRAFT.ends_with(REVISION));
         assert_eq!(
-            compilation_settings(),
+            compilation_settings(false),
             json!({
                 "ethdebugTypes": TYPES_DRAFT,
                 "ethdebugProposals": PROPOSALS_DRAFT,
             })
+        );
+        assert_eq!(
+            compilation_settings(true)["ethdebugProposals"],
+            PROPOSALS_DRAFT_WITH_HALT
         );
     }
 }

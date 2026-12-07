@@ -5,7 +5,7 @@ use hir::keccak::keccak256;
 use hull::origin::SourceCatalog;
 use sonatina::{
     CompiledObject, OptLevel,
-    debug::{self, Missing, Resources},
+    debug::{self, Missing, Proposals, Resources},
 };
 
 use crate::{
@@ -27,6 +27,7 @@ pub(crate) fn ethdebug_files(
     program: &hull::Program<'_>,
     objects: &[CompiledObject],
     opt_level: OptLevel,
+    proposals: Proposals,
 ) -> Result<Vec<(String, String)>, String> {
     let table = catalog.table();
     let mut sources = debug::sources(db, catalog)?;
@@ -34,7 +35,7 @@ pub(crate) fn ethdebug_files(
     // made by the compiler, from the same inputs, so they are not part of it.
     let id = compilation_id(opt_level, &sources);
     debug::append_generated_sources(table, objects, &mut sources)?;
-    let compilation = compilation(&id, &sources);
+    let compilation = compilation(&id, &sources, proposals);
 
     // The programs name their types by id, so they are written first and the
     // resources document last, from the table they filled.
@@ -57,6 +58,7 @@ pub(crate) fn ethdebug_files(
                 object,
                 environment,
                 &compilation,
+                proposals,
                 Some(&mut resources),
             )?;
             programs.push(json_file(
@@ -138,12 +140,17 @@ pub(crate) fn program_filename(contract: &str, environment: Environment) -> Stri
     format!("{contract}{suffix}")
 }
 
-fn compilation<'a>(id: &'a str, sources: &'a [Source<'a>]) -> Compilation<'a> {
+fn compilation<'a>(
+    id: &'a str,
+    sources: &'a [Source<'a>],
+    proposals: Proposals,
+) -> Compilation<'a> {
     Compilation {
         id,
         compiler_name: "solcore",
         compiler_version: COMPILER_VERSION,
         sources,
+        halt: proposals.halt,
     }
 }
 

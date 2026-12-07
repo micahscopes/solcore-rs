@@ -1047,7 +1047,7 @@ fn cli_ethdebug_files_validate_against_pinned_schemas() {
     fs::write(cross.join("main.sol"), ethdebug_output::CROSS_MAIN).unwrap();
     fs::write(cross.join("ops.sol"), ethdebug_output::CROSS_OPS).unwrap();
 
-    let schemas = PinnedSchemas::load(SchemaSet::Proposals);
+    let schemas = PinnedSchemas::load(SchemaSet::DraftTypes);
     let mut documents = 0;
     let mut sample = None;
     for source_dir in [&single, &cross] {

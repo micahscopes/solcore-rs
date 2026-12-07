@@ -228,7 +228,11 @@ What the programs describe:
   lambda has a declaration and no identifier, because the source gives it no
   name. A call that ends the transaction (`RETURN`, `STOP` or `REVERT`) leaves
   the frames of its callers open: the stack at that instruction is the stack of
-  the call. `INVALID` has no context. The code of a
+  the call. In the default output `INVALID` has no context. The experimental
+  option `--ethdebug-halt` also writes the `halt` context of format proposal 5.1 on a `RETURN`, `STOP` or
+  `INVALID` inside a described function, naming the function on top of the stack
+  (`docs/ethdebug-proposals`); the released format has no such context, so the
+  programs then fail its schemas. The code of a
   section is entered by the EVM, not by a call, and has no contexts. A
   function is described only when everything that closes its frame is known:
   none is described above `--opt-level 0`, and a function that a jump other than

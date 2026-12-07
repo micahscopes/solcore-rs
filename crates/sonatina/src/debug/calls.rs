@@ -93,11 +93,13 @@ fn opcodes(code: &[u8]) -> Vec<Opcode> {
     found
 }
 
-/// The call events of `section`, whose code region is `code`.
+/// The call events of `section`, whose code region is `code`. With `halt`, also the
+/// `halt` events of proposal 5.1, which the released format has no context for.
 pub(super) fn calls(
     source_id: &dyn Fn(&str) -> Option<u32>,
     section: &CompiledSection,
     code: &[u8],
+    halt: bool,
 ) -> Result<Calls, String> {
     let mut functions = Vec::new();
     let mut by_symbol = HashMap::new();
@@ -311,7 +313,7 @@ pub(super) fn calls(
             ));
         }
     }
-    for opcode in &opcodes {
+    for opcode in opcodes.iter().filter(|_| halt) {
         let kind = match opcode.byte {
             RETURN => HaltKind::Return,
             STOP => HaltKind::Stop,
@@ -382,6 +384,15 @@ mod tests {
     }
 
     fn described(code: &[u8], map: Vec<PcRange>, functions: Vec<FunctionInfo>) -> Vec<(u32, Call)> {
+        described_with(code, map, functions, true)
+    }
+
+    fn described_with(
+        code: &[u8],
+        map: Vec<PcRange>,
+        functions: Vec<FunctionInfo>,
+        halt: bool,
+    ) -> Vec<(u32, Call)> {
         let section = CompiledSection {
             bytes: code.to_vec(),
             code_len: Some(code.len() as u32),
@@ -389,7 +400,9 @@ mod tests {
             stack_plans: Vec::new(),
             functions,
         };
-        calls(&|_| None, &section, code).expect("calls").calls_at
+        calls(&|_| None, &section, code, halt)
+            .expect("calls")
+            .calls_at
     }
 
     /// `f` calls `g` and returns, and `g` reverts. With `split`, each opcode of
@@ -592,6 +605,34 @@ mod tests {
     }
 
     #[test]
+    fn a_halt_is_described_only_when_it_is_asked_for() {
+        // `h` stops the transaction.
+        let code = vec![JUMPDEST, STOP];
+        let map = vec![
+            range((0, 1), "h", 0, None, ""),
+            range((1, 2), "h", 0, Some(1), ""),
+        ];
+        let function = vec![info("h", 0)];
+        assert_eq!(
+            described_with(&code, map.clone(), function.clone(), true),
+            vec![
+                (0, Call::Invoke(0)),
+                (
+                    1,
+                    Call::Halt {
+                        function: 0,
+                        kind: HaltKind::Stop,
+                    }
+                ),
+            ]
+        );
+        assert_eq!(
+            described_with(&code, map, function, false),
+            vec![(0, Call::Invoke(0))]
+        );
+    }
+
+    #[test]
     fn a_revert_run_is_held_to_what_a_return_run_is_held_to() {
         // Each `REVERT` of a run reverts.
         let code = vec![JUMPDEST, PUSH0, PUSH0, REVERT, REVERT];
@@ -659,7 +700,7 @@ mod tests {
                     let sections = [Some(&object.init), object.runtime.as_ref()];
                     for section in sections.into_iter().flatten() {
                         let len = section.code_len.expect("a code length") as usize;
-                        let found = calls(&|_| Some(0), section, &section.bytes[..len])
+                        let found = calls(&|_| Some(0), section, &section.bytes[..len], false)
                             .expect("calls")
                             .calls_at;
                         assert_eq!(
