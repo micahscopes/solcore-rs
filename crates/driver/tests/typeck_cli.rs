@@ -1594,16 +1594,28 @@ fn assert_type_sets_differ() {
         released.validate(TYPE, &number).is_err(),
         "released draft.3 accepted a number"
     );
-    if let Some(proposals) = PinnedSchemas::load(SchemaSet::Proposals) {
-        let reference = serde_json::json!({
-            "kind": "reference",
-            "location": "memory",
-            "contains": { "type": { "kind": "string", "label": "string" } },
-        });
+    // The 5.2 reference type is a kind that neither schema set knows. Such a type
+    // validates when it says that it is a complex type, so that its `contains` is
+    // found, and not otherwise.
+    let reference = serde_json::json!({
+        "class": "complex",
+        "kind": "reference",
+        "location": "memory",
+        "contains": { "type": { "kind": "string", "label": "string" } },
+    });
+    let mut unclassed = reference.clone();
+    unclassed.as_object_mut().unwrap().remove("class");
+    for (name, schemas) in [("released draft.3", &released), ("#424", &draft)] {
         assert!(
-            draft.validate(TYPE, &reference).is_err(),
-            "#424 accepted a 5.2 reference type"
+            schemas.validate(TYPE, &reference).is_ok(),
+            "{name} rejected a reference type that says it is complex"
         );
+        assert!(
+            schemas.validate(TYPE, &unclassed).is_err(),
+            "{name} accepted a reference type without a class"
+        );
+    }
+    if let Some(proposals) = PinnedSchemas::load(SchemaSet::Proposals) {
         assert!(
             proposals.validate(TYPE, &reference).is_ok(),
             "proposals overlay rejected a 5.2 reference type"

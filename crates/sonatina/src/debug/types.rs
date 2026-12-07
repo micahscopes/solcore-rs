@@ -870,6 +870,7 @@ mod tests {
             let text = table.describe(&env, field("text")).unwrap().to_json();
             let text = resolved(&table, &text);
             assert_eq!(text["kind"], "reference");
+            assert_eq!(text["class"], "complex");
             assert_eq!(text["label"], "memory<string>");
             assert_eq!(text["location"], "memory");
             assert_eq!(

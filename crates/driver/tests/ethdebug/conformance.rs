@@ -77,6 +77,12 @@ fn every_emitted_document_conforms_to_the_format() {
         let programs = check_programs(&case.name, &output, &mut counts);
         check_types(&case.name, &output, &programs);
         if let Some(types) = output.resources()["types"].as_object() {
+            // A kind that the released schemas do not know must say that it is a
+            // complex type, or its `contains` is not found and the type is
+            // rejected.
+            for ty in types.values().filter(|ty| ty["kind"] == "reference") {
+                assert_eq!(ty["class"], "complex", "{}: {ty}", case.name);
+            }
             counts.reference_types += types
                 .values()
                 .filter(|ty| ty["kind"] == "reference")

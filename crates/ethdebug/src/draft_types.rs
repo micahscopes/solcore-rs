@@ -261,7 +261,10 @@ impl TypeDesc {
                 definition,
                 target,
             } => {
-                let mut out = complex("reference", false, label.as_deref(), definition.as_ref());
+                // The released schemas do not know this kind. They accept an unknown kind
+                // that says it is a complex type and has a `contains`, and reject it
+                // otherwise, so the class is written.
+                let mut out = complex("reference", true, label.as_deref(), definition.as_ref());
                 if let Some(location) = location {
                     out.insert("location".to_owned(), json!(location));
                 }
@@ -305,6 +308,21 @@ mod tests {
             label: label.to_owned(),
             signed: false,
         }))
+    }
+
+    #[test]
+    fn a_reference_says_that_it_is_a_complex_type() {
+        let reference = TypeDesc::Reference {
+            label: Some("memory<string>".to_owned()),
+            location: Some("memory".to_owned()),
+            definition: None,
+            target: number("uint256"),
+        };
+        let json = reference.to_json();
+        assert_eq!(json["class"], "complex");
+        assert_eq!(json["kind"], "reference");
+        assert_eq!(json["location"], "memory");
+        assert!(json["contains"]["type"].is_object());
     }
 
     #[test]
