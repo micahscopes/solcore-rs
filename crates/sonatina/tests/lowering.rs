@@ -17,12 +17,14 @@ use hull::{
 use nameres::{Db as _, ModuleTree, module_id_from_key};
 use parser::parse_file_to_hir;
 use solcore_sonatina::{
-    render_hull_program, translate_hull_program, translate_hull_program_returning_runtime_entry,
+    EvmVersion, render_hull_program, translate_hull_program, translate_hull_program_for,
+    translate_hull_program_returning_runtime_entry,
 };
 use solcore_test_utils::{
     FrontendTestDb, define_frontend_test_db, load_main_source, load_reachable_modules,
     load_reachable_modules_with_file_urls, module_fs_snapshot_for_roots, repo_root_from_manifest,
 };
+use sonatina_codegen::{EvmCompile, OptLevel};
 use sonatina_ir::{Module, ir_writer::ModuleWriter};
 use sonatina_verifier::{VerificationLevel, VerifierConfig, verify_module};
 use specialize::{SpecializeOptions, specialize_module};
@@ -638,6 +640,115 @@ contract StorageContract {
     assert!(ir.contains("evm_sstore "), "{ir}");
     assert!(ir.contains("evm_sload "), "{ir}");
     insta::assert_snapshot!("source_storage_ir", ir);
+}
+
+const FRAME_VALIDATOR: &str = r#"
+pragma solcore;
+import * from std;
+import { txSigHash, secp256k1Verifier, hasClaim, approveFrame } from std.eip8141;
+
+contract FrameValidator {
+  key: bytes32;
+
+  function validate() returns (word) {
+    if (hasClaim(secp256k1Verifier(), key, txSigHash())) {
+      approveFrame(3);
+    }
+    assembly { revert(0, 0) }
+    return 0;
+  }
+
+  function main() returns (word) {
+    return validate();
+  }
+}
+"#;
+
+#[test]
+fn frame_transaction_validator_lowers_to_bogota_instructions() {
+    let (_, ir) = lower_source_for(FRAME_VALIDATOR, EvmVersion::Bogota);
+
+    assert!(ir.contains("target = \"evm-ethereum-bogota\""), "{ir}");
+    assert!(ir.contains("evm_tx_param "), "{ir}");
+    assert!(ir.contains("evm_has_claim "), "{ir}");
+    assert!(ir.contains("evm_approve "), "{ir}");
+    // `evm_approve` ends its block: the next line is blank or closes the function.
+    let after = ir
+        .split_once("evm_approve ")
+        .expect("evm_approve")
+        .1
+        .split_once(";\n")
+        .expect("end of evm_approve")
+        .1;
+    assert!(
+        after.trim_start_matches(' ').starts_with('\n') || after.starts_with('}'),
+        "evm_approve is not a block terminator:\n{ir}"
+    );
+    insta::assert_snapshot!("frame_validator_bogota_ir", ir);
+}
+
+#[test]
+fn frame_transaction_validator_compiles_for_bogota_only() {
+    fn runtime_bytes(module: Module) -> Result<Vec<u8>, String> {
+        let artifacts = EvmCompile::new(module)
+            .with_opt_level(OptLevel::O0)
+            .compile()
+            .map_err(|errors| format!("{errors:?}"))?;
+        Ok(artifacts
+            .into_iter()
+            .flat_map(|artifact| artifact.sections)
+            .filter(|(name, _)| name.0.as_str() == "runtime")
+            .flat_map(|(_, section)| section.bytes)
+            .collect())
+    }
+
+    let (bogota, bogota_ir) = lower_source_for(FRAME_VALIDATOR, EvmVersion::Bogota);
+    let bytes = runtime_bytes(bogota).expect("bogota compiles the frame opcodes");
+    for (opcode, name) in [(0xb0, "TXPARAM"), (0xb4, "HASCLAIM"), (0xaa, "APPROVE")] {
+        assert!(
+            bytes.contains(&opcode),
+            "{name} (0x{opcode:02x}) missing from {bytes:02x?}"
+        );
+    }
+
+    // The same module text for the osaka target is rejected by Sonatina.
+    let (osaka, osaka_ir) = lower_source_for(FRAME_VALIDATOR, EvmVersion::Osaka);
+    assert_eq!(
+        osaka_ir,
+        bogota_ir.replace("evm-ethereum-bogota", "evm-ethereum-osaka")
+    );
+    let error = runtime_bytes(osaka).expect_err("osaka cannot compile the frame opcodes");
+    assert!(error.contains("bogota"), "{error}");
+}
+
+#[test]
+fn user_function_named_approve_coexists_with_the_approve_builtin() {
+    let (_, ir) = lower_source_for(
+        r#"
+pragma solcore;
+import * from std;
+
+contract Token {
+  function approve(spender: word, amount: word) returns (word) {
+    return spender + amount;
+  }
+
+  function main() returns (word) {
+    let seed: word;
+    assembly { seed := callvalue() }
+    let granted: word = approve(seed, 2);
+    if (granted == 4) {
+      assembly { approve(0, 0, 3) }
+    }
+    return granted;
+  }
+}
+"#,
+        EvmVersion::Bogota,
+    );
+
+    assert!(ir.contains("evm_approve 0.i256 0.i256 3.i256"), "{ir}");
+    assert!(ir.contains("approve_5f"), "{ir}");
 }
 
 #[test]
@@ -1301,11 +1412,23 @@ fn lower_source(source: &str) -> (Module, String) {
     lower_source_inner(source, false)
 }
 
+fn lower_source_for(source: &str, evm_version: EvmVersion) -> (Module, String) {
+    lower_source_target(source, false, evm_version)
+}
+
 fn lower_source_with_file_url_imports(source: &str) -> (Module, String) {
     lower_source_inner(source, true)
 }
 
 fn lower_source_inner(source: &str, file_url_imports: bool) -> (Module, String) {
+    lower_source_target(source, file_url_imports, EvmVersion::Osaka)
+}
+
+fn lower_source_target(
+    source: &str,
+    file_url_imports: bool,
+    evm_version: EvmVersion,
+) -> (Module, String) {
     let db = Box::leak(Box::new(SourceTestDb::default()));
     let entry = load_main_source(db, source);
     let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
@@ -1350,7 +1473,8 @@ fn lower_source_inner(source: &str, file_url_imports: bool) -> (Module, String) 
         "Hull check diagnostics"
     );
 
-    let module = translate_hull_program(&*db, &emitted.program).expect("Sonatina lowering");
+    let module =
+        translate_hull_program_for(&*db, &emitted.program, evm_version).expect("Sonatina lowering");
     assert_verified(&module);
     let ir = ModuleWriter::new(&module).dump_string();
     (module, ir)

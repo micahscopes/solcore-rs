@@ -390,17 +390,17 @@ impl<'db> InferCtx<'db> {
             },
             "add" | "mul" | "sub" | "div" | "sdiv" | "mod" | "smod" | "exp" | "signextend"
             | "lt" | "gt" | "slt" | "sgt" | "eq" | "and" | "or" | "xor" | "byte" | "shl"
-            | "shr" | "sar" | "keccak256" => YulFunctionSig {
+            | "shr" | "sar" | "keccak256" | "framedataload" | "frameparam" => YulFunctionSig {
                 params: word_params(2),
                 ret: word.clone(),
             },
-            "addmod" | "mulmod" => YulFunctionSig {
+            "addmod" | "mulmod" | "hasclaim" => YulFunctionSig {
                 params: word_params(3),
                 ret: word.clone(),
             },
             "iszero" | "not" | "clz" | "balance" | "calldataload" | "extcodesize"
             | "extcodehash" | "blockhash" | "blobhash" | "pop" | "mload" | "sload" | "tload"
-            | "selfdestruct" => {
+            | "selfdestruct" | "txparam" | "setcodefrom" => {
                 let ret = if name == "selfdestruct" {
                     self.engine.fresh_var()
                 } else if name == "pop" {
@@ -431,7 +431,7 @@ impl<'db> InferCtx<'db> {
                     .collect(),
                 ret: unit.clone(),
             },
-            "extcodecopy" => YulFunctionSig {
+            "extcodecopy" | "framedatacopy" => YulFunctionSig {
                 params: word_params(4),
                 ret: unit.clone(),
             },
@@ -473,6 +473,11 @@ impl<'db> InferCtx<'db> {
             },
             "return" | "revert" => YulFunctionSig {
                 params: word_params(2),
+                ret: self.engine.fresh_var(),
+            },
+            // `approve` ends the call like `return`, so it is polymorphic too.
+            "approve" => YulFunctionSig {
+                params: word_params(3),
                 ret: self.engine.fresh_var(),
             },
             "datasize" | "dataoffset" | "loadimmutable" | "linkersymbol" => YulFunctionSig {

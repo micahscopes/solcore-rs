@@ -973,6 +973,8 @@ fn builtin_funs<'db>(span: Span<'db>) -> BTreeMap<String, FunSig<'db>> {
         "extcodehash",
         "blockhash",
         "blobhash",
+        "txparam",
+        "setcodefrom",
     ] {
         add(name, vec![word.clone()], word.clone());
     }
@@ -1016,6 +1018,10 @@ fn builtin_funs<'db>(span: Span<'db>) -> BTreeMap<String, FunSig<'db>> {
     for name in ["not", "bnotWord", "clz", "wordToInteger"] {
         add(name, vec![word.clone()], word.clone());
     }
+    for name in ["framedataload", "frameparam"] {
+        add(name, vec![word.clone(); 2], word.clone());
+    }
+    add("hasclaim", vec![word.clone(); 3], word.clone());
     for name in [
         "stop",
         "invalid",
@@ -1032,16 +1038,18 @@ fn builtin_funs<'db>(span: Span<'db>) -> BTreeMap<String, FunSig<'db>> {
         "returndatacopy",
         "mcopy",
         "datacopy",
+        "approve",
     ] {
         let argc = match name {
             "stop" | "invalid" => 0,
             "pop" | "selfdestruct" => 1,
-            "calldatacopy" | "codecopy" | "returndatacopy" | "mcopy" | "datacopy" => 3,
+            "calldatacopy" | "codecopy" | "returndatacopy" | "mcopy" | "datacopy" | "approve" => 3,
             _ => 2,
         };
         add(name, vec![word.clone(); argc], unit.clone());
     }
     add("extcodecopy", vec![word.clone(); 4], unit.clone());
+    add("framedatacopy", vec![word.clone(); 4], unit.clone());
     add("create", vec![word.clone(); 3], word.clone());
     add("create2", vec![word.clone(); 4], word.clone());
     add("call", vec![word.clone(); 7], word.clone());
@@ -1077,10 +1085,12 @@ fn asm_builtin_sig<'db>(span: Span<'db>, name: &str) -> Option<FunSig<'db>> {
         "stop" | "invalid" => sig(0, unit.clone()),
         "add" | "sub" | "mul" | "div" | "sdiv" | "mod" | "smod" | "exp" | "signextend" | "lt"
         | "gt" | "slt" | "sgt" | "eq" | "and" | "or" | "xor" | "byte" | "shl" | "shr" | "sar"
-        | "keccak256" => sig(2, word.clone()),
-        "addmod" | "mulmod" => sig(3, word.clone()),
+        | "keccak256" | "framedataload" | "frameparam" => sig(2, word.clone()),
+        "addmod" | "mulmod" | "hasclaim" => sig(3, word.clone()),
         "iszero" | "not" | "clz" | "balance" | "calldataload" | "extcodesize" | "extcodehash"
-        | "blockhash" | "blobhash" | "mload" | "sload" | "tload" => sig(1, word.clone()),
+        | "blockhash" | "blobhash" | "mload" | "sload" | "tload" | "txparam" | "setcodefrom" => {
+            sig(1, word.clone())
+        }
         "pop" | "selfdestruct" => sig(1, unit.clone()),
         "address" | "origin" | "caller" | "callvalue" | "calldatasize" | "codesize"
         | "gasprice" | "returndatasize" | "coinbase" | "timestamp" | "number" | "prevrandao"
@@ -1088,10 +1098,10 @@ fn asm_builtin_sig<'db>(span: Span<'db>, name: &str) -> Option<FunSig<'db>> {
             sig(0, word.clone())
         }
         "mstore" | "mstore8" | "sstore" | "tstore" | "return" | "revert" => sig(2, unit.clone()),
-        "calldatacopy" | "codecopy" | "returndatacopy" | "mcopy" | "datacopy" => {
+        "calldatacopy" | "codecopy" | "returndatacopy" | "mcopy" | "datacopy" | "approve" => {
             sig(3, unit.clone())
         }
-        "extcodecopy" => sig(4, unit.clone()),
+        "extcodecopy" | "framedatacopy" => sig(4, unit.clone()),
         "create" => sig(3, word.clone()),
         "create2" => sig(4, word.clone()),
         "call" | "callcode" => sig(7, word.clone()),

@@ -829,6 +829,65 @@ fn cli_emits_sonatina_to_stdout_and_output_dir() {
 }
 
 #[test]
+fn cli_selects_the_evm_version_of_sonatina_output() {
+    let dir = temp_dir("evm-version");
+    fs::create_dir_all(&dir).expect("create temp dir");
+    let input = dir.join("main.sol");
+    fs::write(
+        &input,
+        "pragma solcore;\nfunction main() returns (word) { return 42; }\n",
+    )
+    .expect("write source");
+
+    let emit = |extra: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_solcore-driver"))
+            .arg("--emit-sonatina")
+            .args(extra)
+            .arg(&input)
+            .output()
+            .expect("run driver Sonatina output")
+    };
+
+    let default = emit(&[]);
+    assert!(default.status.success(), "{default:?}");
+    let default = String::from_utf8(default.stdout).expect("UTF-8 output");
+    assert!(
+        default.contains("target = \"evm-ethereum-osaka\""),
+        "{default}"
+    );
+
+    for (flags, target) in [
+        (&["--evm-version", "bogota"][..], "evm-ethereum-bogota"),
+        (&["--evm-version=bogota"][..], "evm-ethereum-bogota"),
+        (&["--evm-version=amsterdam"][..], "evm-ethereum-amsterdam"),
+        (&["--evm-version", "osaka"][..], "evm-ethereum-osaka"),
+    ] {
+        let output = emit(flags);
+        assert!(output.status.success(), "{flags:?}: {output:?}");
+        let ir = String::from_utf8(output.stdout).expect("UTF-8 output");
+        assert!(
+            ir.contains(&format!("target = \"{target}\"")),
+            "{flags:?}\n{ir}"
+        );
+    }
+
+    for flags in [
+        &["--evm-version=cancun"][..],
+        &["--evm-version", "bogus"][..],
+    ] {
+        let output = emit(flags);
+        assert_eq!(output.status.code(), Some(2), "{flags:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            stderr.contains("--evm-version must be one of osaka, amsterdam, or bogota"),
+            "{flags:?}\n{stderr}"
+        );
+    }
+
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn cli_rejects_multiple_backend_stdout_targets() {
     let dir = temp_dir("multiple-backend-stdout");
     fs::create_dir_all(&dir).expect("create temp dir");

@@ -83,7 +83,14 @@ export {
     staticcall,
     revert_,
     invalid,
-    selfdestruct
+    selfdestruct,
+    approve_,
+    txparam,
+    framedataload,
+    framedatacopy,
+    frameparam,
+    hasclaim,
+    setcodefrom
 };
 
 function stop() returns (()) {
@@ -692,4 +699,59 @@ function selfdestruct(a: word) returns (()) {
     assembly {
         selfdestruct(a)
     }
+}
+
+// The seven functions below wrap opcodes of EIP-8141 (frame transactions) and
+// EIP-8298 (SETCODEFROM). They require the Sonatina backend with `--evm-version
+// bogota`; the Yul backend emits them through `verbatim`.
+function approve_(a: word, b: word, c: word) returns (()) {
+    assembly {
+        approve(a, b, c)
+    }
+}
+
+function txparam(a: word) returns (word) {
+    let res;
+    assembly {
+        res := txparam(a)
+    }
+    return res;
+}
+
+function framedataload(a: word, b: word) returns (word) {
+    let res;
+    assembly {
+        res := framedataload(a, b)
+    }
+    return res;
+}
+
+function framedatacopy(a: word, b: word, c: word, d: word) returns (()) {
+    assembly {
+        framedatacopy(a, b, c, d)
+    }
+}
+
+function frameparam(a: word, b: word) returns (word) {
+    let res;
+    assembly {
+        res := frameparam(a, b)
+    }
+    return res;
+}
+
+function hasclaim(a: word, b: word, c: word) returns (word) {
+    let res;
+    assembly {
+        res := hasclaim(a, b, c)
+    }
+    return res;
+}
+
+function setcodefrom(a: word) returns (word) {
+    let res;
+    assembly {
+        res := setcodefrom(a)
+    }
+    return res;
 }

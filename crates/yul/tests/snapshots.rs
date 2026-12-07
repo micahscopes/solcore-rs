@@ -1129,6 +1129,109 @@ contract C {
     assert!(yul.contains("nestedSnd"), "{yul}");
 }
 
+#[test]
+fn frame_transaction_opcodes_are_emitted_through_verbatim() {
+    let yul = render_source(
+        "frame_validator",
+        r#"
+pragma solcore;
+import * from std;
+import { txSigHash, secp256k1Verifier, hasClaim, approveFrame } from std.eip8141;
+
+contract FrameValidator {
+  key: bytes32;
+
+  function validate() returns (word) {
+    if (hasClaim(secp256k1Verifier(), key, txSigHash())) {
+      approveFrame(3);
+    }
+    assembly { revert(0, 0) }
+    return 0;
+  }
+
+  function main() returns (word) {
+    return validate();
+  }
+}
+"#,
+    );
+
+    assert!(yul.contains("verbatim_1i_1o(hex\"b0\", "), "{yul}");
+    assert!(yul.contains("verbatim_3i_1o(hex\"b4\", "), "{yul}");
+    assert!(yul.contains("verbatim_3i_0o(hex\"aa\", "), "{yul}");
+    insta::assert_snapshot!("frame_validator_verbatim", yul);
+}
+
+#[test]
+fn every_verbatim_opcode_keeps_its_argument_order() {
+    let yul = render_source(
+        "verbatim_opcodes",
+        r#"
+pragma solcore;
+contract C {
+  function main() returns (word) {
+    let a: word;
+    let b: word;
+    let c: word;
+    let d: word;
+    assembly {
+      a := txparam(8)
+      b := framedataload(1, 2)
+      framedatacopy(3, 4, 5, 6)
+      c := frameparam(7, 8)
+      d := hasclaim(9, 10, 11)
+      d := setcodefrom(d)
+      approve(12, 13, 14)
+    }
+    return a;
+  }
+}
+"#,
+    );
+
+    for expected in [
+        "verbatim_1i_1o(hex\"b0\", 8)",
+        "verbatim_2i_1o(hex\"b1\", 1, 2)",
+        "verbatim_4i_0o(hex\"b2\", 3, 4, 5, 6)",
+        "verbatim_2i_1o(hex\"b3\", 7, 8)",
+        "verbatim_3i_1o(hex\"b4\", 9, 10, 11)",
+        "verbatim_1i_1o(hex\"a7\", ",
+        "verbatim_3i_0o(hex\"aa\", 12, 13, 14)",
+    ] {
+        assert!(yul.contains(expected), "`{expected}` missing:\n{yul}");
+    }
+}
+
+#[test]
+fn user_function_named_approve_coexists_with_the_approve_builtin() {
+    let yul = render_source(
+        "approve_coexists",
+        r#"
+pragma solcore;
+import * from std;
+
+contract Token {
+  function approve(spender: word, amount: word) returns (word) {
+    return spender + amount;
+  }
+
+  function main() returns (word) {
+    let seed: word;
+    assembly { seed := callvalue() }
+    let granted: word = approve(seed, 2);
+    if (granted == 4) {
+      assembly { approve(0, 0, 3) }
+    }
+    return granted;
+  }
+}
+"#,
+    );
+
+    assert!(yul.contains("verbatim_3i_0o(hex\"aa\", 0, 0, 3)"), "{yul}");
+    assert!(yul.contains("_Token_approve_"), "{yul}");
+}
+
 fn render_source(name: &str, src: &str) -> String {
     let (db, output) = specialize_src(name, src);
     render_output(db, output)

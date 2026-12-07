@@ -23,17 +23,18 @@ use sonatina_ir::{
             SymAddr, SymSize, SymbolRef,
         },
         evm::{
-            EvmAddMod, EvmAddress, EvmBalance, EvmBaseFee, EvmBlobBaseFee, EvmBlobHash,
+            EvmAddMod, EvmAddress, EvmApprove, EvmBalance, EvmBaseFee, EvmBlobBaseFee, EvmBlobHash,
             EvmBlockHash, EvmByte, EvmCall, EvmCallCode, EvmCallValue, EvmCalldataCopy,
             EvmCalldataLoad, EvmCalldataSize, EvmCaller, EvmChainId, EvmCodeCopy, EvmCodeSize,
             EvmCoinBase, EvmCreate, EvmCreate2, EvmDelegateCall, EvmExp, EvmExtCodeCopy,
-            EvmExtCodeHash, EvmExtCodeSize, EvmGas, EvmGasLimit, EvmGasPrice, EvmInvalid,
-            EvmKeccak256, EvmLog0, EvmLog1, EvmLog2, EvmLog3, EvmLog4, EvmMalloc, EvmMcopy,
-            EvmMload, EvmMsize, EvmMstore, EvmMstore8, EvmMulMod, EvmNumber, EvmOrigin,
-            EvmPrevRandao, EvmReturn, EvmReturnDataCopy, EvmReturnDataSize, EvmRevert, EvmSdiv,
-            EvmSelfBalance, EvmSelfDestruct, EvmSignExtend, EvmSload, EvmSmod, EvmSstore,
-            EvmStaticCall, EvmStop, EvmTimestamp, EvmTload, EvmTstore, EvmUdiv, EvmUmod,
-            inst_set::EvmInstSet,
+            EvmExtCodeHash, EvmExtCodeSize, EvmFrameDataCopy, EvmFrameDataLoad, EvmFrameParam,
+            EvmGas, EvmGasLimit, EvmGasPrice, EvmHasClaim, EvmInvalid, EvmKeccak256, EvmLog0,
+            EvmLog1, EvmLog2, EvmLog3, EvmLog4, EvmMalloc, EvmMcopy, EvmMload, EvmMsize, EvmMstore,
+            EvmMstore8, EvmMulMod, EvmNumber, EvmOrigin, EvmPrevRandao, EvmReturn,
+            EvmReturnDataCopy, EvmReturnDataSize, EvmRevert, EvmSdiv, EvmSelfBalance,
+            EvmSelfDestruct, EvmSetCodeFrom, EvmSignExtend, EvmSload, EvmSmod, EvmSstore,
+            EvmStaticCall, EvmStop, EvmTimestamp, EvmTload, EvmTstore, EvmTxParam, EvmUdiv,
+            EvmUmod, inst_set::EvmInstSet,
         },
         logic::{And, Clz, Not, Or, Xor},
     },
@@ -54,8 +55,9 @@ use reachability::Reachability;
 pub(super) fn translate_hull_program<'db>(
     db: &'db dyn HirDb,
     program: &HullProgram<'db>,
+    evm_version: EvmVersion,
 ) -> Result<Module, TranslationError> {
-    Translator::new(db).translate(program)
+    Translator::new(db, evm_version).translate(program)
 }
 
 pub(super) fn translate_hull_program_returning_runtime_entry<'db>(
@@ -75,18 +77,18 @@ pub(super) fn translate_hull_program_returning_runtime_entry<'db>(
             object.name
         )));
     }
-    let mut translator = Translator::new(db);
+    let mut translator = Translator::new(db, EvmVersion::Osaka);
     translator
         .returning_entries
         .insert("object0.inner0.init".to_owned(), entry.to_owned());
     translator.translate(program)
 }
 
-fn evm_isa() -> Evm {
+fn evm_isa(evm_version: EvmVersion) -> Evm {
     Evm::new(TargetTriple::new(
         Architecture::Evm,
         Vendor::Ethereum,
-        OperatingSystem::Evm(EvmVersion::Osaka),
+        OperatingSystem::Evm(evm_version),
     ))
 }
 
@@ -140,8 +142,8 @@ struct Translator<'db> {
 }
 
 impl<'db> Translator<'db> {
-    fn new(db: &'db dyn HirDb) -> Self {
-        let isa = evm_isa();
+    fn new(db: &'db dyn HirDb, evm_version: EvmVersion) -> Self {
+        let isa = evm_isa(evm_version);
         let builder = ModuleBuilder::new(ModuleCtx::new(&isa));
         Self {
             db,
@@ -2422,6 +2424,47 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     .insert_inst_no_result(EvmSelfDestruct::new(self.module.inst_set(), arg(0)?));
                 BuiltinOutcome::Terminated
             }
+            // EIP-8141 and EIP-8298 (Bogota). Sonatina's EVM compile entry
+            // rejects these for older targets.
+            "approve" => {
+                self.fb.insert_inst_no_result(EvmApprove::new(
+                    self.module.inst_set(),
+                    arg(0)?,
+                    arg(1)?,
+                    arg(2)?,
+                ));
+                BuiltinOutcome::Terminated
+            }
+            "txparam" => word(
+                self.fb
+                    .insert_inst(EvmTxParam::new(self.module.inst_set(), arg(0)?), Type::I256),
+            ),
+            "framedataload" => word(self.fb.insert_inst(
+                EvmFrameDataLoad::new(self.module.inst_set(), arg(0)?, arg(1)?),
+                Type::I256,
+            )),
+            "framedatacopy" => {
+                self.fb.insert_inst_no_result(EvmFrameDataCopy::new(
+                    self.module.inst_set(),
+                    arg(0)?,
+                    arg(1)?,
+                    arg(2)?,
+                    arg(3)?,
+                ));
+                BuiltinOutcome::Unit
+            }
+            "frameparam" => word(self.fb.insert_inst(
+                EvmFrameParam::new(self.module.inst_set(), arg(0)?, arg(1)?),
+                Type::I256,
+            )),
+            "hasclaim" => word(self.fb.insert_inst(
+                EvmHasClaim::new(self.module.inst_set(), arg(0)?, arg(1)?, arg(2)?),
+                Type::I256,
+            )),
+            "setcodefrom" => word(self.fb.insert_inst(
+                EvmSetCodeFrom::new(self.module.inst_set(), arg(0)?),
+                Type::I256,
+            )),
             "pop" => BuiltinOutcome::Unit,
             _ => {
                 return Err(TranslationError::new(format!(
@@ -2667,7 +2710,7 @@ fn is_primitive_name(name: &str) -> bool {
 fn is_terminal_evm_builtin(name: &str) -> bool {
     matches!(
         name,
-        "return" | "revert" | "stop" | "invalid" | "selfdestruct"
+        "return" | "revert" | "stop" | "invalid" | "selfdestruct" | "approve"
     )
 }
 

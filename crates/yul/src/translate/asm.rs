@@ -7,7 +7,7 @@ use hir::ast::function::{
 use super::{
     TranslationError, Translator,
     location::{flatten_lhs, flatten_rhs},
-    names::{convert_yul_lit, is_yul_builtin, yul_fun_name, yul_name},
+    names::{builtin_call, convert_yul_lit, is_yul_builtin, yul_fun_name, yul_name},
 };
 use crate::ast::{Case, Expr, FunctionName, Stmt, VarName};
 
@@ -246,12 +246,12 @@ impl<'db> Translator<'db> {
                         })
                         .unwrap_or_else(|| raw_name.into())
                 };
-                Expr::call(
+                builtin_call(
                     name,
                     args.iter()
                         .map(|arg| self.convert_yul_expr(arg, asm))
                         .collect::<Result<Vec<_>, _>>()?,
-                )
+                )?
             }
             YulExprKind::Error => Expr::ident("error"),
         })

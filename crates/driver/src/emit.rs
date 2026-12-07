@@ -109,9 +109,10 @@ pub(crate) fn maybe_emit_backend_outputs(
         write_emit_output(target, args.output_dir.as_deref(), &yul)?;
     }
     if let Some(target) = &args.emit_sonatina {
-        let sonatina = sonatina::render_hull_program(db, &program).map_err(|err| {
-            BackendFailure::Message(format!("Sonatina translation failed:\n  {err}"))
-        })?;
+        let sonatina =
+            sonatina::render_hull_program_for(db, &program, args.evm_version).map_err(|err| {
+                BackendFailure::Message(format!("Sonatina translation failed:\n  {err}"))
+            })?;
         write_emit_output(target, args.output_dir.as_deref(), &sonatina)?;
     }
     Ok(diagnostics)

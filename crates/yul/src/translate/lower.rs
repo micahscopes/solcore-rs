@@ -15,7 +15,7 @@ use super::{
         is_word_type, load_loc, lower_in_k_loc, normalize_loc, pad_to_size, pair_locs,
         partition_allocs, size_of_loc, size_of_ty, zero_sized_type,
     },
-    names::{LoweredCallee, canonical_word_lit, lower_callee, yul_fun_name},
+    names::{LoweredCallee, builtin_call, canonical_word_lit, lower_callee, yul_fun_name},
     validate::render_strict_assembly_program,
 };
 use crate::ast::{Case, Code, Expr, Inner, Literal, Object, Program, Stmt};
@@ -416,7 +416,7 @@ impl<'db> Translator<'db> {
                 else {
                     unreachable!("identity handled above");
                 };
-                let call = Expr::call(name, yul_args);
+                let call = builtin_call(name, yul_args)?;
                 if size_of_loc(&result_loc) == 0 {
                     out.push(Stmt::Expr(call));
                 } else {

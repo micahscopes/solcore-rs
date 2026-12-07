@@ -4,7 +4,7 @@ use hir::{Db as HirDb, ast::function::YulLitKind};
 use hull::wrap_word_literal;
 
 use super::{TranslationError, Translator};
-use crate::ast::{FunctionName, Literal, VarName};
+use crate::ast::{Expr, FunctionName, Literal, VarName};
 
 pub(super) enum LoweredCallee {
     Call(FunctionName),
@@ -79,6 +79,46 @@ pub(super) fn lower_callee(callee: &str, user_functions: &BTreeSet<String>) -> L
         name => name,
     };
     LoweredCallee::Call(name.into())
+}
+
+/// Opcodes of EIP-8141 and EIP-8298 that solc does not know: the builtin name, its
+/// opcode byte (values of the drafts of 2026-12-05, which may change), and the
+/// numbers of arguments and results. They are emitted through
+/// `verbatim_<n>i_<m>o(hex"<byte>", args...)`. This table is the one home of
+/// the byte values in the Yul backend.
+const VERBATIM_OPCODES: [(&str, u8, usize, usize); 7] = [
+    ("approve", 0xaa, 3, 0),
+    ("txparam", 0xb0, 1, 1),
+    ("framedataload", 0xb1, 2, 1),
+    ("framedatacopy", 0xb2, 4, 0),
+    ("frameparam", 0xb3, 2, 1),
+    ("hasclaim", 0xb4, 3, 1),
+    ("setcodefrom", 0xa7, 1, 1),
+];
+
+/// Builds the call of the builtin `name`. Ordinary builtins and functions are
+/// plain calls. The opcodes in `VERBATIM_OPCODES` become a `verbatim` call with
+/// the opcode byte as leading literal and the arguments in their given order.
+pub(super) fn builtin_call(name: FunctionName, args: Vec<Expr>) -> Result<Expr, TranslationError> {
+    let Some(&(_, byte, inputs, outputs)) = VERBATIM_OPCODES
+        .iter()
+        .find(|(builtin, ..)| *builtin == name.as_str())
+    else {
+        return Ok(Expr::call(name, args));
+    };
+    if args.len() != inputs {
+        return Err(TranslationError::new(format!(
+            "builtin `{name}` expects {inputs} arguments, found {}",
+            args.len()
+        )));
+    }
+    let mut verbatim_args = Vec::with_capacity(args.len() + 1);
+    verbatim_args.push(Expr::Lit(Literal::HexString(format!("{byte:02x}"))));
+    verbatim_args.extend(args);
+    Ok(Expr::call(
+        format!("verbatim_{inputs}i_{outputs}o"),
+        verbatim_args,
+    ))
 }
 
 pub(super) fn convert_yul_lit(lit: &YulLitKind) -> Result<Literal, TranslationError> {
@@ -277,6 +317,13 @@ pub(super) fn is_yul_builtin(name: &str) -> bool {
             | "linkersymbol"
             | "mcopy"
             | "clz"
+            | "approve"
+            | "txparam"
+            | "framedataload"
+            | "framedatacopy"
+            | "frameparam"
+            | "hasclaim"
+            | "setcodefrom"
     )
 }
 

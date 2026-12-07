@@ -1,4 +1,4 @@
-//! Checked Hull-to-Sonatina lowering for the EVM Osaka target.
+//! Checked Hull-to-Sonatina lowering for EVM targets (Osaka by default).
 
 mod lower;
 
@@ -7,6 +7,7 @@ use std::{error::Error, fmt};
 use hir::Db as HirDb;
 use hull::Program as HullProgram;
 use sonatina_ir::{Module, ir_writer::ModuleWriter};
+pub use sonatina_triple::EvmVersion;
 
 /// A failure while translating typed Hull into Sonatina IR.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -39,7 +40,17 @@ pub fn translate_hull_program<'db>(
     db: &'db dyn HirDb,
     program: &HullProgram<'db>,
 ) -> Result<Module, TranslationError> {
-    lower::translate_hull_program(db, program)
+    translate_hull_program_for(db, program, EvmVersion::Osaka)
+}
+
+/// Lowers a checked Hull program to verified Sonatina IR for the given EVM
+/// version. [`translate_hull_program`] targets Osaka.
+pub fn translate_hull_program_for<'db>(
+    db: &'db dyn HirDb,
+    program: &HullProgram<'db>,
+    evm_version: EvmVersion,
+) -> Result<Module, TranslationError> {
+    lower::translate_hull_program(db, program, evm_version)
 }
 
 /// Lowers a single-contract program with a wrapper that calls the named runtime
@@ -60,6 +71,16 @@ pub fn render_hull_program<'db>(
     db: &'db dyn HirDb,
     program: &HullProgram<'db>,
 ) -> Result<String, TranslationError> {
-    let module = translate_hull_program(db, program)?;
+    render_hull_program_for(db, program, EvmVersion::Osaka)
+}
+
+/// Lowers and prints a checked Hull program as textual Sonatina IR for the
+/// given EVM version. [`render_hull_program`] targets Osaka.
+pub fn render_hull_program_for<'db>(
+    db: &'db dyn HirDb,
+    program: &HullProgram<'db>,
+    evm_version: EvmVersion,
+) -> Result<String, TranslationError> {
+    let module = translate_hull_program_for(db, program, evm_version)?;
     Ok(ModuleWriter::new(&module).dump_string())
 }
