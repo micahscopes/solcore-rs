@@ -81,12 +81,12 @@ pub(super) fn lower_callee(callee: &str, user_functions: &BTreeSet<String>) -> L
     LoweredCallee::Call(name.into())
 }
 
-/// Opcodes of EIP-8141 and EIP-8298 that solc does not know: the builtin name, its
+/// Opcodes of EIP-8141, EIP-8298 and EIP-7906 that solc does not know: the builtin name, its
 /// opcode byte (values of the drafts of 2026-12-05, which may change), and the
 /// numbers of arguments and results. They are emitted through
 /// `verbatim_<n>i_<m>o(hex"<byte>", args...)`. This table is the one home of
 /// the byte values in the Yul backend.
-const VERBATIM_OPCODES: [(&str, u8, usize, usize); 7] = [
+const VERBATIM_OPCODES: [(&str, u8, usize, usize); 9] = [
     ("approve", 0xaa, 3, 0),
     ("txparam", 0xb0, 1, 1),
     ("framedataload", 0xb1, 2, 1),
@@ -94,6 +94,8 @@ const VERBATIM_OPCODES: [(&str, u8, usize, usize); 7] = [
     ("frameparam", 0xb3, 2, 1),
     ("hasclaim", 0xb4, 3, 1),
     ("setcodefrom", 0xa7, 1, 1),
+    ("txtrace", 0xb6, 2, 1),
+    ("eventdatacopy", 0xb7, 4, 0),
 ];
 
 /// Builds the call of the builtin `name`. Ordinary builtins and functions are
@@ -324,6 +326,8 @@ pub(super) fn is_yul_builtin(name: &str) -> bool {
             | "frameparam"
             | "hasclaim"
             | "setcodefrom"
+            | "txtrace"
+            | "eventdatacopy"
     )
 }
 

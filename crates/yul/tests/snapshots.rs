@@ -1232,6 +1232,61 @@ contract Token {
     assert!(yul.contains("_Token_approve_"), "{yul}");
 }
 
+#[test]
+fn transaction_trace_opcodes_keep_their_argument_order_in_verbatim() {
+    let yul = render_source(
+        "verbatim_transaction_trace",
+        r#"
+pragma solcore;
+contract C {
+  function main() returns (word) {
+    let a: word;
+    assembly {
+      a := txtrace(7, 9)
+      eventdatacopy(1, 2, 3, 4)
+    }
+    return a;
+  }
+}
+"#,
+    );
+
+    // The first argument is the top of the stack: `param` of TXTRACE and `index`
+    // of EVENTDATACOPY come first.
+    for expected in [
+        "verbatim_2i_1o(hex\"b6\", 7, 9)",
+        "verbatim_4i_0o(hex\"b7\", 1, 2, 3, 4)",
+    ] {
+        assert!(yul.contains(expected), "`{expected}` missing:\n{yul}");
+    }
+}
+
+#[test]
+fn transaction_trace_wrappers_are_emitted_through_verbatim() {
+    let yul = render_source(
+        "transaction_trace_wrappers",
+        r#"
+pragma solcore;
+import * from std;
+import { txtrace, eventdatacopy } from std.opcodes;
+import { frameModeAssert, txTraceEventDataLength } from std.eip7906;
+
+contract Trace {
+  function main() returns (word) {
+    let size: word = txtrace(txTraceEventDataLength(), 0);
+    eventdatacopy(0, 128, 0, size);
+    return frameModeAssert();
+  }
+}
+"#,
+    );
+
+    assert!(yul.contains("verbatim_2i_1o(hex\"b6\", "), "{yul}");
+    assert!(yul.contains("verbatim_4i_0o(hex\"b7\", "), "{yul}");
+    // `txTraceEventDataLength()` is 0x18; literals print in decimal.
+    assert!(yul.contains("(24, 0)"), "{yul}");
+}
+
 fn render_source(name: &str, src: &str) -> String {
     let (db, output) = specialize_src(name, src);
     render_output(db, output)

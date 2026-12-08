@@ -90,7 +90,9 @@ export {
     framedatacopy,
     frameparam,
     hasclaim,
-    setcodefrom
+    setcodefrom,
+    txtrace,
+    eventdatacopy
 };
 
 function stop() returns (()) {
@@ -754,4 +756,24 @@ function setcodefrom(a: word) returns (word) {
         res := setcodefrom(a)
     }
     return res;
+}
+
+// The two functions below wrap opcodes of EIP-7906 (transaction trace), which
+// builds on frame transactions. Both halt unless they run in an assertion frame
+// of a frame transaction. They require the Sonatina backend with `--evm-version
+// bogota`; the Yul backend emits them through `verbatim`.
+function txtrace(param: word, index: word) returns (word) {
+    let res;
+    assembly {
+        res := txtrace(param, index)
+    }
+    return res;
+}
+
+// Copies `length` bytes from `dataOffset` of the data of event `index` to
+// memory at `memStart`. A range past the end of the data halts.
+function eventdatacopy(index: word, memStart: word, dataOffset: word, length: word) returns (()) {
+    assembly {
+        eventdatacopy(index, memStart, dataOffset, length)
+    }
 }

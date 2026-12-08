@@ -26,15 +26,15 @@ use sonatina_ir::{
             EvmAddMod, EvmAddress, EvmApprove, EvmBalance, EvmBaseFee, EvmBlobBaseFee, EvmBlobHash,
             EvmBlockHash, EvmByte, EvmCall, EvmCallCode, EvmCallValue, EvmCalldataCopy,
             EvmCalldataLoad, EvmCalldataSize, EvmCaller, EvmChainId, EvmCodeCopy, EvmCodeSize,
-            EvmCoinBase, EvmCreate, EvmCreate2, EvmDelegateCall, EvmExp, EvmExtCodeCopy,
-            EvmExtCodeHash, EvmExtCodeSize, EvmFrameDataCopy, EvmFrameDataLoad, EvmFrameParam,
-            EvmGas, EvmGasLimit, EvmGasPrice, EvmHasClaim, EvmInvalid, EvmKeccak256, EvmLog0,
-            EvmLog1, EvmLog2, EvmLog3, EvmLog4, EvmMalloc, EvmMcopy, EvmMload, EvmMsize, EvmMstore,
-            EvmMstore8, EvmMulMod, EvmNumber, EvmOrigin, EvmPrevRandao, EvmReturn,
+            EvmCoinBase, EvmCreate, EvmCreate2, EvmDelegateCall, EvmEventDataCopy, EvmExp,
+            EvmExtCodeCopy, EvmExtCodeHash, EvmExtCodeSize, EvmFrameDataCopy, EvmFrameDataLoad,
+            EvmFrameParam, EvmGas, EvmGasLimit, EvmGasPrice, EvmHasClaim, EvmInvalid, EvmKeccak256,
+            EvmLog0, EvmLog1, EvmLog2, EvmLog3, EvmLog4, EvmMalloc, EvmMcopy, EvmMload, EvmMsize,
+            EvmMstore, EvmMstore8, EvmMulMod, EvmNumber, EvmOrigin, EvmPrevRandao, EvmReturn,
             EvmReturnDataCopy, EvmReturnDataSize, EvmRevert, EvmSdiv, EvmSelfBalance,
             EvmSelfDestruct, EvmSetCodeFrom, EvmSignExtend, EvmSload, EvmSmod, EvmSstore,
-            EvmStaticCall, EvmStop, EvmTimestamp, EvmTload, EvmTstore, EvmTxParam, EvmUdiv,
-            EvmUmod, inst_set::EvmInstSet,
+            EvmStaticCall, EvmStop, EvmTimestamp, EvmTload, EvmTstore, EvmTxParam, EvmTxTrace,
+            EvmUdiv, EvmUmod, inst_set::EvmInstSet,
         },
         logic::{And, Clz, Not, Or, Xor},
     },
@@ -2465,6 +2465,23 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 EvmSetCodeFrom::new(self.module.inst_set(), arg(0)?),
                 Type::I256,
             )),
+            // EIP-7906 (Bogota). `txtrace(param, index)` has `param` on top of the stack.
+            "txtrace" => word(self.fb.insert_inst(
+                EvmTxTrace::new(self.module.inst_set(), arg(0)?, arg(1)?),
+                Type::I256,
+            )),
+            // `eventdatacopy(index, memStart, dataOffset, length)` has `index` on top of
+            // the stack, where `framedatacopy` has its frame index last.
+            "eventdatacopy" => {
+                self.fb.insert_inst_no_result(EvmEventDataCopy::new(
+                    self.module.inst_set(),
+                    arg(0)?,
+                    arg(1)?,
+                    arg(2)?,
+                    arg(3)?,
+                ));
+                BuiltinOutcome::Unit
+            }
             "pop" => BuiltinOutcome::Unit,
             _ => {
                 return Err(TranslationError::new(format!(

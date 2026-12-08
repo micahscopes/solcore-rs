@@ -390,10 +390,12 @@ impl<'db> InferCtx<'db> {
             },
             "add" | "mul" | "sub" | "div" | "sdiv" | "mod" | "smod" | "exp" | "signextend"
             | "lt" | "gt" | "slt" | "sgt" | "eq" | "and" | "or" | "xor" | "byte" | "shl"
-            | "shr" | "sar" | "keccak256" | "framedataload" | "frameparam" => YulFunctionSig {
-                params: word_params(2),
-                ret: word.clone(),
-            },
+            | "shr" | "sar" | "keccak256" | "framedataload" | "frameparam" | "txtrace" => {
+                YulFunctionSig {
+                    params: word_params(2),
+                    ret: word.clone(),
+                }
+            }
             "addmod" | "mulmod" | "hasclaim" => YulFunctionSig {
                 params: word_params(3),
                 ret: word.clone(),
@@ -431,7 +433,7 @@ impl<'db> InferCtx<'db> {
                     .collect(),
                 ret: unit.clone(),
             },
-            "extcodecopy" | "framedatacopy" => YulFunctionSig {
+            "extcodecopy" | "framedatacopy" | "eventdatacopy" => YulFunctionSig {
                 params: word_params(4),
                 ret: unit.clone(),
             },

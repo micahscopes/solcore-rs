@@ -751,6 +751,102 @@ contract Token {
     assert!(ir.contains("approve_5f"), "{ir}");
 }
 
+const TRANSACTION_TRACE: &str = r#"
+pragma solcore;
+contract C {
+  function main() returns (word) {
+    let a: word;
+    assembly {
+      a := txtrace(7, 9)
+      eventdatacopy(1, 2, 3, 4)
+    }
+    return a;
+  }
+}
+"#;
+
+fn runtime_bytes(module: Module) -> Result<Vec<u8>, String> {
+    let artifacts = EvmCompile::new(module)
+        .with_opt_level(OptLevel::O0)
+        .compile()
+        .map_err(|errors| format!("{errors:?}"))?;
+    Ok(artifacts
+        .into_iter()
+        .flat_map(|artifact| artifact.sections)
+        .filter(|(name, _)| name.0.as_str() == "runtime")
+        .flat_map(|(_, section)| section.bytes)
+        .collect())
+}
+
+#[test]
+fn transaction_trace_builtins_lower_with_the_first_argument_as_the_first_operand() {
+    let (module, ir) = lower_source_for(TRANSACTION_TRACE, EvmVersion::Bogota);
+
+    // `param` and `index` are the first operands, the top of the stack.
+    assert!(ir.contains("evm_tx_trace 7.i256 9.i256"), "{ir}");
+    assert!(
+        ir.contains("evm_event_data_copy 1.i256 2.i256 3.i256 4.i256"),
+        "{ir}"
+    );
+
+    // The pushes run from the last operand to the first, so the first operand is
+    // on top when the opcode runs.
+    let bytes = runtime_bytes(module).expect("bogota compiles the transaction trace opcodes");
+    for (sequence, name) in [
+        (&[0x60, 9, 0x60, 7, 0xb6][..], "TXTRACE"),
+        (
+            &[0x60, 4, 0x60, 3, 0x60, 2, 0x60, 1, 0xb7][..],
+            "EVENTDATACOPY",
+        ),
+    ] {
+        assert!(
+            bytes
+                .windows(sequence.len())
+                .any(|window| window == sequence),
+            "{name} sequence {sequence:02x?} missing from {bytes:02x?}"
+        );
+    }
+}
+
+#[test]
+fn transaction_trace_builtins_compile_for_bogota_only() {
+    let (osaka, _) = lower_source_for(TRANSACTION_TRACE, EvmVersion::Osaka);
+    let error =
+        runtime_bytes(osaka).expect_err("osaka cannot compile the transaction trace opcodes");
+    assert!(error.contains("bogota"), "{error}");
+}
+
+#[test]
+fn transaction_trace_wrappers_lower_to_bogota_instructions() {
+    let (module, ir) = lower_source_for(
+        r#"
+pragma solcore;
+import * from std;
+import { txtrace, eventdatacopy } from std.opcodes;
+import { frameModeAssert, txTraceEventDataLength } from std.eip7906;
+
+contract Trace {
+  function main() returns (word) {
+    let size: word = txtrace(txTraceEventDataLength(), 0);
+    eventdatacopy(0, 128, 0, size);
+    return frameModeAssert();
+  }
+}
+"#,
+        EvmVersion::Bogota,
+    );
+
+    assert!(ir.contains("evm_tx_trace "), "{ir}");
+    assert!(ir.contains("evm_event_data_copy "), "{ir}");
+    let bytes = runtime_bytes(module).expect("bogota compiles the transaction trace opcodes");
+    for (opcode, name) in [(0xb6, "TXTRACE"), (0xb7, "EVENTDATACOPY")] {
+        assert!(
+            bytes.contains(&opcode),
+            "{name} (0x{opcode:02x}) missing from {bytes:02x?}"
+        );
+    }
+}
+
 #[test]
 fn source_bit_not_lowers_to_verified_evm_not() {
     let (_, ir) = lower_source(
