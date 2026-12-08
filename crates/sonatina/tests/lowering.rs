@@ -1633,3 +1633,50 @@ fn assert_verified(module: &Module) {
 
 #[path = "source_regressions/mod.rs"]
 mod source_regressions;
+
+const DISPATCH_BASIC_SHAPE: &str = r#"
+pragma solcore;
+import * from std;
+import * from std.dispatch;
+
+contract DispatchBasicShape {
+  function id(x : uint256) public returns (uint256) {
+    return x;
+  }
+
+  function answer() public returns (uint256) {
+    return uint256(42);
+  }
+}
+"#;
+
+/// The O2 runtime of two ordinary contracts, byte for byte. A change to
+/// `std.dispatch` that is meant to leave ordinary contracts alone (the frame
+/// transaction entry code adds instances next to the ordinary ones) must keep
+/// these bytes: the snapshots are not to be accepted when they change.
+#[test]
+fn ordinary_dispatch_runtime_is_pinned() {
+    fn runtime_hex(source: &str) -> String {
+        let (module, _) = lower_source_target(source, true, EvmVersion::Osaka);
+        let artifacts = EvmCompile::new(module)
+            .with_opt_level(OptLevel::O2)
+            .compile()
+            .expect("the contract compiles");
+        artifacts
+            .into_iter()
+            .flat_map(|artifact| artifact.sections)
+            .filter(|(name, _)| name.0.as_str() == "runtime")
+            .flat_map(|(_, section)| section.bytes)
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    insta::assert_snapshot!(
+        "ordinary_dispatch_answer_o2",
+        runtime_hex(include_str!("../../../tests/e2e/00answer/main.sol"))
+    );
+    insta::assert_snapshot!(
+        "ordinary_dispatch_basic_shape_o2",
+        runtime_hex(DISPATCH_BASIC_SHAPE)
+    );
+}
