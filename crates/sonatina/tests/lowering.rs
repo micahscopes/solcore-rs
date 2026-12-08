@@ -721,6 +721,53 @@ fn frame_transaction_validator_compiles_for_bogota_only() {
     assert!(error.contains("bogota"), "{error}");
 }
 
+const FRAME_ACCOUNT: &str = include_str!("fixtures/frame_tx/frame_account.sol");
+
+/// The runtime bytecode of the frame account sample, which an EVM that runs
+/// frame transactions executes end to end (the opcodes are not run here).
+#[test]
+fn frame_account_sample_compiles_to_bogota_runtime() {
+    fn runtime(module: Module, opt_level: OptLevel) -> Vec<u8> {
+        let artifacts = EvmCompile::new(module)
+            .with_opt_level(opt_level)
+            .compile()
+            .expect("the frame account compiles for bogota");
+        artifacts
+            .into_iter()
+            .flat_map(|artifact| artifact.sections)
+            .filter(|(name, _)| name.0.as_str() == "runtime")
+            .flat_map(|(_, section)| section.bytes)
+            .collect()
+    }
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    for opt_level in [OptLevel::O0, OptLevel::O2] {
+        // The std dispatch derives the method selectors at compile time; with
+        // in-memory imports the specializer reports comptime failures.
+        let (module, _) = lower_source_target(FRAME_ACCOUNT, true, EvmVersion::Bogota);
+        let bytes = runtime(module, opt_level);
+        // TXPARAM, FRAMEDATALOAD, FRAMEPARAM, HASCLAIM and APPROVE.
+        for (opcode, name) in [
+            (0xb0, "TXPARAM"),
+            (0xb1, "FRAMEDATALOAD"),
+            (0xb3, "FRAMEPARAM"),
+            (0xb4, "HASCLAIM"),
+            (0xaa, "APPROVE"),
+        ] {
+            assert!(
+                bytes.contains(&opcode),
+                "{opt_level:?}: {name} (0x{opcode:02x}) missing from {}",
+                hex(&bytes)
+            );
+        }
+        if opt_level == OptLevel::O2 {
+            insta::assert_snapshot!("frame_account_bogota_runtime_o2", hex(&bytes));
+        }
+    }
+}
+
 #[test]
 fn user_function_named_approve_coexists_with_the_approve_builtin() {
     let (_, ir) = lower_source_for(
