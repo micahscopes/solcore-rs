@@ -241,6 +241,56 @@ fn the_reference_type_is_written_only_with_the_experimental_option() {
     check_the_default_follows_no_proposal(&case.name, &output);
 }
 
+/// `--ethdebug-reference` changes how a type is described, never whether a
+/// variable has one: in every program, as many variable entries carry a `type`
+/// with the option as without it. A reference to a target that has no description
+/// (`storage<pair<uint256, uint256>>` in `storage-layout`) keeps the struct form.
+#[test]
+fn the_reference_option_takes_no_type_from_a_variable() {
+    fn typed_variables(value: &Value) -> usize {
+        match value {
+            Value::Object(map) => {
+                let here = map
+                    .get("variables")
+                    .and_then(Value::as_array)
+                    .map_or(0, |variables| {
+                        variables
+                            .iter()
+                            .filter(|variable| variable.get("type").is_some())
+                            .count()
+                    });
+                here + map.values().map(typed_variables).sum::<usize>()
+            }
+            Value::Array(items) => items.iter().map(typed_variables).sum(),
+            _ => 0,
+        }
+    }
+    let count = |output: &Output| -> usize {
+        output
+            .contracts()
+            .into_iter()
+            .flat_map(|contract| output.programs(&contract))
+            .map(|(program, _)| typed_variables(&program))
+            .sum()
+    };
+    let total = Mutex::new((0usize, 0usize));
+    for_each_in_parallel(cases(), |case| {
+        let plain = count(&compile(&case.dir, &["--ethdebug"]));
+        let reference = count(&compile(&case.dir, &["--ethdebug", "--ethdebug-reference"]));
+        assert_eq!(
+            reference, plain,
+            "{}: variable entries with a type, with and without the option",
+            case.name
+        );
+        let mut total = total.lock().unwrap();
+        total.0 += 1;
+        total.1 += plain;
+    });
+    let (programs, typed) = total.into_inner().unwrap();
+    println!("{programs} programs, {typed} variable entries with a type, the same with the option");
+    assert!(typed > 0);
+}
+
 /// Both options together name both proposals in the settings, and the
 /// compilation id differs from that of the default output and from that of each
 /// single option, so that the four outputs of one program are told apart.

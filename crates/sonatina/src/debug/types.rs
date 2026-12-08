@@ -271,13 +271,16 @@ impl<'db> TypeTable<'db> {
             && let Some(location) = ["memory", "storage", "calldata"]
                 .into_iter()
                 .find(|name| is_canonical_std_def_named(db, def, name))
+            // A target with no description (a tuple, for one) leaves the reference
+            // to the struct form below, as without the option.
+            && let Some(target) = self.describe(env, *target)
         {
             let view = adt_view(db, def, args)?;
             return Some(TypeDesc::Reference {
                 label: Some(label),
                 location: Some(location.to_owned()),
                 definition: Some(definition(env, view.adt)),
-                target: self.describe(env, *target)?,
+                target,
             });
         }
 
