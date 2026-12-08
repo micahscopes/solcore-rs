@@ -1997,3 +1997,85 @@ fn derived_generic_instance_plan_respects_excluded_and_manual_instances(fixture:
 
 #[path = "contract_semantics/fixtures.rs"]
 mod fixture_tests;
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/entry_type_parameters_are_absent_from_the_dispatch_surface", glob: "main.sol")]
+fn entry_type_parameters_are_absent_from_the_dispatch_surface(fixture: Fixture<&str>) {
+    let db = TestDb::default();
+    let module = parse_module(&db, fixture.content());
+    let surface = contract_dispatch_surface(&db, module, contract_named(&db, module, "Entry"));
+
+    assert!(surface.diagnostics.is_empty(), "{:?}", surface.diagnostics);
+    let method = &surface.methods[0];
+    assert_eq!(method.signature, "f(uint256)");
+    assert_eq!(method.inputs.len(), 1);
+    assert_eq!(method.inputs[0].name, "x");
+    assert_eq!(method.inputs[0].ty.to_string(), "uint256");
+    assert_eq!(method.selector.to_hex(), "0xb3de648b");
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/entry_type_only_parameter_gives_an_empty_signature", glob: "main.sol")]
+fn entry_type_only_parameter_gives_an_empty_signature(fixture: Fixture<&str>) {
+    let db = TestDb::default();
+    let module = parse_module(&db, fixture.content());
+    let surface = contract_dispatch_surface(&db, module, contract_named(&db, module, "Entry"));
+
+    assert!(surface.diagnostics.is_empty(), "{:?}", surface.diagnostics);
+    let method = &surface.methods[0];
+    assert_eq!(method.signature, "g()");
+    assert!(method.inputs.is_empty());
+    assert_eq!(method.selector.to_hex(), "0xe2179b8e");
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/entry_type_results_have_no_abi_outputs", glob: "main.sol")]
+fn entry_type_results_have_no_abi_outputs(fixture: Fixture<&str>) {
+    let db = TestDb::default();
+    let module = parse_module(&db, fixture.content());
+    let surface = contract_dispatch_surface(&db, module, contract_named(&db, module, "Entry"));
+
+    assert!(surface.diagnostics.is_empty(), "{:?}", surface.diagnostics);
+    assert!(surface.methods[0].outputs.is_empty());
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/entry_type_after_an_abi_parameter_is_refused", glob: "main.sol")]
+fn entry_type_after_an_abi_parameter_is_refused(fixture: Fixture<&str>) {
+    let db = TestDb::default();
+    let module = parse_module(&db, fixture.content());
+    let surface = contract_dispatch_surface(&db, module, contract_named(&db, module, "Entry"));
+
+    assert_eq!(surface.diagnostics.len(), 1, "{:?}", surface.diagnostics);
+    let diagnostic = &surface.diagnostics[0];
+    assert_eq!(
+        diagnostic.code.as_deref(),
+        Some(DiagnosticCode::TYPECK_ENTRY_TYPE_PARAMETER_ORDER)
+    );
+    assert!(
+        diagnostic
+            .message
+            .contains("must come before the ABI parameters"),
+        "{}",
+        diagnostic.message
+    );
+    // The misplaced parameter is not part of the ABI either.
+    assert_eq!(surface.methods[0].signature, "h(uint256)");
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/entry_types_get_no_derived_generic", glob: "main.sol")]
+fn entry_types_get_no_derived_generic(fixture: Fixture<&str>) {
+    fn conflicts(diagnostics: &[Diagnostic]) -> usize {
+        diagnostics
+            .iter()
+            .filter(|diagnostic| {
+                diagnostic.code.as_deref() == Some(DiagnosticCode::TYPECK_GENERIC_DERIVE_CONFLICT)
+                    && diagnostic.message.contains("manual Generic impl")
+            })
+            .count()
+    }
+
+    // `entry-type` implies `no-generic-instance-for`.
+    let with_pragma = diagnostics(fixture.content());
+    assert_eq!(conflicts(&with_pragma), 0, "{with_pragma:?}");
+
+    // The same module without the pragma has the conflict.
+    let without_pragma = diagnostics(&fixture.content().replace("pragma entry-type Ctx;\n", ""));
+    assert_eq!(conflicts(&without_pragma), 1, "{without_pragma:?}");
+}

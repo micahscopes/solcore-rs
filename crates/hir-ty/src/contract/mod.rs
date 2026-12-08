@@ -14,6 +14,7 @@ pub(crate) mod dispatch_abi;
 mod helpers;
 pub(crate) mod std_abi;
 
+pub(crate) use abi::ENTRY_TYPE_PRAGMA;
 pub use abi::{AbiParam, AbiSelector, AbiSignature, AbiType, abi_selector};
 pub use abi_json::contract_abi_json;
 pub use desugar::{

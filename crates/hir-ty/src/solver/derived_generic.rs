@@ -93,7 +93,11 @@ pub(super) fn no_generic_instance_for<'db>(
         let Item::Pragma(pragma) = item else {
             continue;
         };
-        if (*pragma.name(db).atom()).text(db) != "no-generic-instance-for" {
+        // Entry types are not ABI values, so `entry-type` implies the exclusion.
+        if !matches!(
+            (*pragma.name(db).atom()).text(db),
+            "no-generic-instance-for" | crate::contract::ENTRY_TYPE_PRAGMA
+        ) {
             continue;
         }
         excluded.extend(

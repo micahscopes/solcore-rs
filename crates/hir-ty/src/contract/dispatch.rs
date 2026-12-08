@@ -13,7 +13,7 @@ use super::{
     abi::{
         AbiAdtEvidence, AbiParam, AbiSelector, AbiSignature, AbiType, abi_outputs, abi_params,
         abi_selector, abi_type_contains_user_adt, contract_diag_unsupported_abi_type,
-        method_signature_string,
+        is_entry_type, method_signature_string,
     },
     dispatch_abi::{MethodParts, constructor_abi_roots, method_abi_roots},
     helpers::{
@@ -187,7 +187,15 @@ pub fn module_contract_diagnostics<'db>(db: &'db dyn Db, module: Module<'db>) ->
         .filter(|diagnostic| {
             matches!(
                 diagnostic.code.as_deref(),
-                Some("SC0230" | "SC0231" | "SC0232" | "SC0233" | "SC0235" | "SC0236")
+                Some(
+                    "SC0230"
+                        | "SC0231"
+                        | "SC0232"
+                        | "SC0233"
+                        | "SC0235"
+                        | "SC0236"
+                        | DiagnosticCode::TYPECK_ENTRY_TYPE_PARAMETER_ORDER
+                )
             )
         })
         .collect()
@@ -302,11 +310,25 @@ pub(crate) fn module_manual_generic_abi_diagnostics<'db>(
                 function,
                 &type_vars,
             );
-            let mut exposed_tys = lowered.params.clone();
+            // Entry types are not part of the external ABI, so the evidence
+            // for it is computed without them: their parameters are dropped
+            // and an entry-type result stands for the unit result.
+            let abi_params_tys: Vec<_> = lowered
+                .params
+                .iter()
+                .copied()
+                .filter(|ty| !is_entry_type(db, *ty))
+                .collect();
+            let abi_ret = if is_entry_type(db, lowered.ret) {
+                Ty::unit(db)
+            } else {
+                lowered.ret
+            };
+            let mut exposed_tys = abi_params_tys.clone();
             if function.kind(db) == FuncKind::Function {
-                exposed_tys.push(lowered.ret);
+                exposed_tys.push(abi_ret);
             }
-            let args = crate::lower::product_ty(db, lowered.params.iter().copied());
+            let args = crate::lower::product_ty(db, abi_params_tys.iter().copied());
             let roots = if function.kind(db) == FuncKind::Function {
                 let name = crate::contract_dispatch_name_type_name(
                     &contract_name,
@@ -346,11 +368,11 @@ pub(crate) fn module_manual_generic_abi_diagnostics<'db>(
                             .ty(db, Vec::new())
                             .unwrap_or_else(|| Ty::unknown(db)),
                         args,
-                        returns: lowered.ret,
+                        returns: abi_ret,
                         implementation: Ty::function(db, lowered.params.clone(), lowered.ret),
                     },
                 )
-            } else if !lowered.params.is_empty() {
+            } else if !abi_params_tys.is_empty() {
                 // Empty constructors do not emit an abi_decode call.
                 constructor_abi_roots(db, &classes, args)
             } else {
@@ -635,32 +657,40 @@ fn contract_dispatch_surface_with_resolutions<'db>(
                     function,
                     &type_vars,
                 );
-                let param_names = param_names(db, sig.params.atom());
+                let method_name = ident_text(db, &sig.name);
+                // Entry types are supplied by the dispatch library, not by the
+                // caller: they are not part of the ABI.
+                let (abi_names, abi_tys) = abi_parameters(
+                    db,
+                    &param_names(db, sig.params.atom()),
+                    &lowered.params,
+                    EntryOwner::Method(&method_name),
+                    sig.span,
+                    &mut diagnostics,
+                );
                 let inputs = abi_params(
                     db,
-                    &param_names,
-                    &lowered.params,
+                    &abi_names,
+                    &abi_tys,
                     &mut diagnostics,
                     sig.span,
                     &abi_evidence,
                 );
-                let outputs =
-                    abi_outputs(db, lowered.ret, &mut diagnostics, sig.span, &abi_evidence);
-                let signature = method_signature_string(
-                    db,
-                    &ident_text(db, &sig.name),
-                    &lowered.params,
-                    &abi_evidence,
-                )
-                .unwrap_or_else(|err| {
-                    diagnostics.push(contract_diag_unsupported_abi_type(
-                        db,
-                        sig.span,
-                        &ident_text(db, &sig.name),
-                        &err,
-                    ));
-                    format!("{}(<unsupported>)", ident_text(db, &sig.name))
-                });
+                let outputs = if is_entry_type(db, lowered.ret) {
+                    Vec::new()
+                } else {
+                    abi_outputs(db, lowered.ret, &mut diagnostics, sig.span, &abi_evidence)
+                };
+                let signature = method_signature_string(db, &method_name, &abi_tys, &abi_evidence)
+                    .unwrap_or_else(|err| {
+                        diagnostics.push(contract_diag_unsupported_abi_type(
+                            db,
+                            sig.span,
+                            &ident_text(db, &sig.name),
+                            &err,
+                        ));
+                        format!("{}(<unsupported>)", ident_text(db, &sig.name))
+                    });
                 let selector = abi_selector(db, AbiSignature::new(db, signature.clone()));
                 methods.push(DispatchMethod {
                     def: function.def_id_value(db),
@@ -689,10 +719,18 @@ fn contract_dispatch_surface_with_resolutions<'db>(
                     function,
                     &type_vars,
                 );
-                let inputs = abi_params(
+                let (abi_names, abi_tys) = abi_parameters(
                     db,
                     &param_names(db, sig.params.atom()),
                     &lowered.params,
+                    EntryOwner::Constructor,
+                    sig.span,
+                    &mut constructor_abi_diagnostics,
+                );
+                let inputs = abi_params(
+                    db,
+                    &abi_names,
+                    &abi_tys,
                     &mut constructor_abi_diagnostics,
                     sig.span,
                     &abi_evidence,
@@ -720,10 +758,18 @@ fn contract_dispatch_surface_with_resolutions<'db>(
                     function,
                     &type_vars,
                 );
-                let inputs = abi_params(
+                let (abi_names, abi_tys) = abi_parameters(
                     db,
                     &param_names(db, sig.params.atom()),
                     &lowered.params,
+                    EntryOwner::Fallback,
+                    sig.span,
+                    &mut diagnostics,
+                );
+                let inputs = abi_params(
+                    db,
+                    &abi_names,
+                    &abi_tys,
                     &mut diagnostics,
                     sig.span,
                     &abi_evidence,
@@ -795,6 +841,70 @@ fn contract_dispatch_surface_with_resolutions<'db>(
         constructor_abi_diagnostics,
         diagnostics,
     }
+}
+
+/// The declaration whose parameters are being split into entry-type and ABI
+/// parameters.
+#[derive(Clone, Copy)]
+enum EntryOwner<'a> {
+    Method(&'a str),
+    Constructor,
+    Fallback,
+}
+
+/// The names and types of the ABI parameters of a declaration.
+///
+/// Types declared with `pragma entry-type` are supplied by the dispatch
+/// library. A public method takes them first, and they are left out of its ABI.
+/// An entry type after an ABI parameter is reported and left out as well; a
+/// constructor or fallback cannot take one.
+fn abi_parameters<'db>(
+    db: &'db dyn Db,
+    names: &[String],
+    tys: &[Ty<'db>],
+    owner: EntryOwner<'_>,
+    span: hir::span::Span<'db>,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> (Vec<String>, Vec<Ty<'db>>) {
+    let mut abi_names = Vec::new();
+    let mut abi_tys = Vec::new();
+    let mut abi_started = false;
+    for (index, ty) in tys.iter().enumerate() {
+        let name = names.get(index).cloned().unwrap_or_default();
+        if is_entry_type(db, *ty) {
+            match owner {
+                EntryOwner::Method(_) if !abi_started => {}
+                _ => diagnostics.push(contract_diag_entry_type_parameter(db, span, &name, owner)),
+            }
+            continue;
+        }
+        abi_started = true;
+        abi_names.push(name);
+        abi_tys.push(*ty);
+    }
+    (abi_names, abi_tys)
+}
+
+fn contract_diag_entry_type_parameter<'db>(
+    db: &'db dyn Db,
+    span: hir::span::Span<'db>,
+    name: &str,
+    owner: EntryOwner<'_>,
+) -> Diagnostic {
+    let message = match owner {
+        EntryOwner::Method(method) => format!(
+            "`{name}` has an entry type and must come before the ABI parameters of `{method}`"
+        ),
+        EntryOwner::Constructor => {
+            format!("`{name}` has an entry type, which a constructor cannot take")
+        }
+        EntryOwner::Fallback => {
+            format!("`{name}` has an entry type, which a fallback cannot take")
+        }
+    };
+    Diagnostic::error(message)
+        .with_code(DiagnosticCode::TYPECK_ENTRY_TYPE_PARAMETER_ORDER)
+        .with_primary_label(db, span, Some("entry-type parameter"))
 }
 
 fn abi_params_contain_unsupported(params: &[AbiParam]) -> bool {
