@@ -199,6 +199,16 @@ fn insert_real_std_modules(db: &mut TestDb) {
             include_str!("../../../std/eip8141.sol"),
         ),
         (
+            "delivery",
+            "/std/delivery.sol",
+            include_str!("../../../std/delivery.sol"),
+        ),
+        (
+            "frame",
+            "/std/frame.sol",
+            include_str!("../../../std/frame.sol"),
+        ),
+        (
             "signed",
             "/std/signed.sol",
             include_str!("../../../std/signed.sol"),
