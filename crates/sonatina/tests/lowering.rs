@@ -17,8 +17,8 @@ use hull::{
 use nameres::{Db as _, ModuleTree, module_id_from_key};
 use parser::parse_file_to_hir;
 use solcore_sonatina::{
-    EvmVersion, render_hull_program, translate_hull_program, translate_hull_program_for,
-    translate_hull_program_returning_runtime_entry,
+    EvmVersion, TranslationError, render_hull_program, translate_hull_program,
+    translate_hull_program_for, translate_hull_program_returning_runtime_entry,
 };
 use solcore_test_utils::{
     FrontendTestDb, define_frontend_test_db, load_main_source, load_reachable_modules,
@@ -1013,12 +1013,15 @@ contract InlineYulNamedReturns {
       let a, b, c := partialTriple(1)
       x, y, z := partialTriple(0)
 
-      mstore(0, a)
-      mstore(32, b)
-      mstore(64, c)
-      mstore(96, x)
-      mstore(128, y)
-      mstore(160, z)
+      // Allocate six words using the shared free pointer at 0x40.
+      let buf := mload(0x40)
+      mstore(0x40, add(buf, 192))
+      mstore(buf, a)
+      mstore(add(buf, 32), b)
+      mstore(add(buf, 64), c)
+      mstore(add(buf, 96), x)
+      mstore(add(buf, 128), y)
+      mstore(add(buf, 160), z)
       result := add(a, add(b, add(c, add(x, add(y, z)))))
     }
     return result;
@@ -1070,20 +1073,63 @@ contract InlineYulNamedReturns {
     assert_eq!(let_results.len(), 3, "{ir}");
     assert_eq!(assignment_results.len(), 3, "{ir}");
 
-    for (offset, value) in [0, 32, 64].into_iter().zip(let_results) {
+    let (_, stores) = ir.split_once(calls[1]).expect("second call");
+    let buffer = stores
+        .lines()
+        .find_map(|line| line.trim().strip_suffix(".i256 = evm_mload 64.i256;"))
+        .expect("load buffer base from the free pointer");
+    for (index, value) in let_results
+        .into_iter()
+        .chain(assignment_results)
+        .enumerate()
+    {
+        let offset = 32 * index;
+        let address = if offset == 0 {
+            buffer
+        } else {
+            let add = format!(".i256 = add {buffer} {offset}.i256;");
+            stores
+                .lines()
+                .find_map(|line| line.trim().strip_suffix(&add))
+                .unwrap_or_else(|| panic!("missing buffer address at offset {offset}:\n{ir}"))
+        };
         assert!(
-            ir.lines()
-                .any(|line| line.trim() == format!("evm_mstore {offset}.i256 {value};")),
-            "multi-return let position at offset {offset}:\n{ir}"
+            stores
+                .lines()
+                .any(|line| line.trim() == format!("evm_mstore {address} {value};")),
+            "multi-return position at buffer offset {offset}:\n{ir}"
         );
     }
-    for (offset, value) in [96, 128, 160].into_iter().zip(assignment_results) {
-        assert!(
-            ir.lines()
-                .any(|line| line.trim() == format!("evm_mstore {offset}.i256 {value};")),
-            "multi-return assignment position at offset {offset}:\n{ir}"
-        );
+}
+
+#[test]
+fn inline_yul_rejects_stores_in_the_backend_slot_and_past_the_fixed_region() {
+    let error = try_lower_source_target(
+        r#"
+pragma solcore;
+contract C {
+  function main() returns (word) {
+    assembly {
+      mstore(0x80, 1)
+      mstore(0xa0, 2)
     }
+    return 0;
+  }
+}
+"#,
+        false,
+        EvmVersion::Osaka,
+    )
+    .err()
+    .expect("Sonatina must reject both absolute stores");
+    let message = error.message();
+    assert_eq!(message.matches("IR0612").count(), 2, "{message}");
+    assert!(message.contains("touches backend-owned slot"), "{message}");
+    assert!(message.contains("access range [0x80, 0xa0)"), "{message}");
+    assert!(
+        message.contains("access range [0xa0, 0xc0) exceeds limit 0xa0"),
+        "{message}"
+    );
 }
 
 #[test]
@@ -1572,6 +1618,18 @@ fn lower_source_target(
     file_url_imports: bool,
     evm_version: EvmVersion,
 ) -> (Module, String) {
+    let module =
+        try_lower_source_target(source, file_url_imports, evm_version).expect("Sonatina lowering");
+    assert_verified(&module);
+    let ir = ModuleWriter::new(&module).dump_string();
+    (module, ir)
+}
+
+fn try_lower_source_target(
+    source: &str,
+    file_url_imports: bool,
+    evm_version: EvmVersion,
+) -> Result<Module, TranslationError> {
     let db = Box::leak(Box::new(SourceTestDb::default()));
     let entry = load_main_source(db, source);
     let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
@@ -1616,11 +1674,7 @@ fn lower_source_target(
         "Hull check diagnostics"
     );
 
-    let module =
-        translate_hull_program_for(&*db, &emitted.program, evm_version).expect("Sonatina lowering");
-    assert_verified(&module);
-    let ir = ModuleWriter::new(&module).dump_string();
-    (module, ir)
+    translate_hull_program_for(&*db, &emitted.program, evm_version)
 }
 
 fn assert_verified(module: &Module) {
