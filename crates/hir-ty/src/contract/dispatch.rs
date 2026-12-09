@@ -15,7 +15,7 @@ use super::{
         abi_selector, abi_type_contains_user_adt, contract_diag_unsupported_abi_type,
         is_entry_type, method_signature_string,
     },
-    dispatch_abi::{MethodParts, constructor_abi_roots, method_abi_roots},
+    dispatch_abi::{MethodParts, constructor_abi_roots, is_method_args_sig, method_abi_roots},
     helpers::{
         find_contract_by_def, function_type_vars, ident_text, lower_normalized_function,
         param_names, resolve_contract_item_types, type_var_bindings,
@@ -207,6 +207,7 @@ pub(crate) fn module_manual_generic_abi_diagnostics<'db>(
     prepared_module: Module<'db>,
     trait_env: TraitEnvId<'db>,
 ) -> Vec<Diagnostic> {
+    let method_args_sig = manual_method_args_sig_diagnostics(db, module);
     let clauses = trait_env.clauses(db);
     let manual_evidence = clauses
         .iter()
@@ -255,7 +256,7 @@ pub(crate) fn module_manual_generic_abi_diagnostics<'db>(
         })
         .collect::<Vec<_>>();
     if manual_evidence.is_empty() {
-        return Vec::new();
+        return method_args_sig;
     }
     let manual_instances = manual_evidence
         .iter()
@@ -276,7 +277,7 @@ pub(crate) fn module_manual_generic_abi_diagnostics<'db>(
         .collect::<FxHashMap<_, _>>();
 
     let item_resolutions = resolve_contract_item_types(db, module);
-    let mut diagnostics = Vec::new();
+    let mut diagnostics = method_args_sig;
     for item in module.items(db) {
         let Item::ContractDef(contract) = *item else {
             continue;
@@ -442,6 +443,62 @@ pub(crate) fn module_manual_generic_abi_diagnostics<'db>(
         }
     }
     diagnostics
+}
+
+/// Refuses `MethodArgsSig` instances written outside the standard library.
+///
+/// `MethodArgsSig` is the argument signature that the standard dispatch
+/// module reads when it computes a method's signature string and selector.
+/// A user instance would make that computation disagree with the signature
+/// that the compiler reports for the method's parameter types, like a manual
+/// `SigString` instance does (see `ManualAbiEvidence`). Generated dispatch
+/// replaces the compared selector with the reported one, so the disagreement
+/// is not observable in the compiled selector, but it is refused all the same.
+/// The instances for the entry types that dispatch supplies live in the
+/// standard library.
+fn manual_method_args_sig_diagnostics<'db>(
+    db: &'db dyn Db,
+    module: Module<'db>,
+) -> Vec<Diagnostic> {
+    let in_std = module_id_for_source_file(db, module.def_id_value(db).file(db))
+        .is_some_and(|id| matches!(id.library(db), LibraryId::Std));
+    if in_std {
+        return Vec::new();
+    }
+    let item_resolutions = resolve_contract_item_types(db, module);
+    module
+        .items(db)
+        .iter()
+        .filter_map(|item| {
+            let Item::InstanceDef(instance) = item else {
+                return None;
+            };
+            let head = instance.head(db);
+            let is_method_args_sig_instance = item_resolutions.preds.iter().any(|entry| {
+                entry.pred == head
+                    && matches!(
+                        &entry.resolution,
+                        hir_nameres::Resolution::Def {
+                            def,
+                            kind: hir_nameres::DefResolutionKind::Class,
+                        } if is_method_args_sig(db, *def)
+                    )
+            });
+            is_method_args_sig_instance.then(|| {
+                Diagnostic::error("`MethodArgsSig` instance cannot be declared outside the standard library")
+                    .with_code("SC0231")
+                    .with_primary_label(
+                        db,
+                        instance.span(db),
+                        Some("external ABI evidence must be compiler-owned and canonical"),
+                    )
+                    .with_note(
+                        "impl `MethodArgsSig` can override canonical `SigString` behavior for the arguments of public methods",
+                    )
+                    .with_help("remove the impl; method signatures are derived from the parameter types")
+            })
+        })
+        .collect()
 }
 
 /// Follows selected dictionaries, including representation and superclass

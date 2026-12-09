@@ -1,0 +1,19 @@
+---
+source: crates/test-utils/src/lib.rs
+expression: rendered
+input_file: crates/uitest/tests/fixtures/typeck/manual_method_args_sig_tuple/main.sol
+---
+error[SC0231]: `MethodArgsSig` instance cannot be declared outside the standard library
+  --> /main/main.sol:12:1
+   |
+11 |
+12 | / impl<rest> MethodArgsSig<(Point, rest)> where rest: SigString {
+13 | |     function argsSig(p: Proxy<(Point, rest)>) returns (string) {
+14 | |         return "address," + SigString.sigStr(@rest);
+15 | |     }
+16 | | }
+   | |_^ external ABI evidence must be compiler-owned and canonical
+17 |
+   |
+   = note: impl `MethodArgsSig` can override canonical `SigString` behavior for the arguments of public methods
+   = help: remove the impl; method signatures are derived from the parameter types

@@ -246,6 +246,6 @@ fn abi_roots<'db>(
 }
 
 /// Whether `class` is `MethodArgsSig` of the standard dispatch module.
-fn is_method_args_sig(db: &dyn Db, class: DefId<'_>) -> bool {
+pub(super) fn is_method_args_sig(db: &dyn Db, class: DefId<'_>) -> bool {
     class.name(db).as_deref() == Some("MethodArgsSig") && StdAbiModule::Dispatch.contains(db, class)
 }
