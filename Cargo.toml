@@ -41,12 +41,12 @@ license = "Apache-2.0"
 # the Bogota EVM version and the draft frame and delegation instructions. To be
 # replaced by a rev bump of the pinned Sonatina dependencies above.
 [patch."https://github.com/fe-lang/sonatina"]
-sonatina-codegen = { path = "../../sonatina/local-pq-20261207/crates/codegen" }
-sonatina-ir = { path = "../../sonatina/local-pq-20261207/crates/ir" }
-sonatina-triple = { path = "../../sonatina/local-pq-20261207/crates/triple" }
-sonatina-verifier = { path = "../../sonatina/local-pq-20261207/crates/verifier" }
-sonatina-macros = { path = "../../sonatina/local-pq-20261207/crates/macros" }
-sonatina-parser = { path = "../../sonatina/local-pq-20261207/crates/parser" }
+sonatina-codegen = { git = "https://github.com/micahscopes/sonatina", rev = "18a61e4f1f52db618fff178c7332a0622b16155d" }
+sonatina-ir = { git = "https://github.com/micahscopes/sonatina", rev = "18a61e4f1f52db618fff178c7332a0622b16155d" }
+sonatina-triple = { git = "https://github.com/micahscopes/sonatina", rev = "18a61e4f1f52db618fff178c7332a0622b16155d" }
+sonatina-verifier = { git = "https://github.com/micahscopes/sonatina", rev = "18a61e4f1f52db618fff178c7332a0622b16155d" }
+sonatina-macros = { git = "https://github.com/micahscopes/sonatina", rev = "18a61e4f1f52db618fff178c7332a0622b16155d" }
+sonatina-parser = { git = "https://github.com/micahscopes/sonatina", rev = "18a61e4f1f52db618fff178c7332a0622b16155d" }
 
 # Native release builds favor compiler throughput. Browser bundles use the
 # separate `wasm-release` profile below so native and wasm builds do not trade
