@@ -2224,3 +2224,255 @@ fn frame_gallery_grant_without_context(fixture: Fixture<&str>) {
     // The same method with a VERIFY context is accepted (the account of
     // `pq_wallet_dispatch_surface`), so the missing context is the cause.
 }
+
+/// The code and message of every frontend diagnostic of a program that imports
+/// the frame library.
+fn gallery_refusals(src: &str) -> Vec<(String, String)> {
+    gallery_diagnostics(src)
+        .into_iter()
+        .map(|diagnostic| {
+            (
+                diagnostic.code.clone().unwrap_or_default(),
+                diagnostic.message.clone(),
+            )
+        })
+        .collect()
+}
+
+/// The program is refused with exactly one diagnostic, of this code and message.
+fn assert_exactly_refused(src: &str, code: &str, message: &str) {
+    assert_eq!(
+        gallery_refusals(src),
+        [(code.to_owned(), message.to_owned())],
+        "{src}"
+    );
+}
+
+/// The program is refused with exactly one diagnostic of this code, whose message
+/// contains every fragment.
+fn assert_refused_with_code(src: &str, code: &str, fragments: &[&str]) {
+    let refusals = gallery_refusals(src);
+    assert_eq!(refusals.len(), 1, "{refusals:?}");
+    assert_eq!(refusals[0].0, code, "{refusals:?}");
+    for fragment in fragments {
+        assert!(refusals[0].1.contains(fragment), "{refusals:?}");
+    }
+}
+
+// Gallery rows 1, 2 and 6 again, asserting the diagnostic code and the whole
+// message instead of a word that the message contains.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_verifier_from_input", glob: "main.sol")]
+fn frame_gallery_verifier_from_input_is_refused_by_name(fixture: Fixture<&str>) {
+    assert_exactly_refused(
+        fixture.content(),
+        "SC0122",
+        "constructor `Claim.Claim` is not exported by module `std.frame`",
+    );
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_zero_message", glob: "main.sol")]
+fn frame_gallery_zero_message_is_refused_by_type(fixture: Fixture<&str>) {
+    assert_exactly_refused(
+        fixture.content(),
+        "SC0201",
+        "type mismatch: expected Msg, found numeric",
+    );
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_no_context", glob: "main.sol")]
+fn frame_gallery_no_context_is_refused_by_trait(fixture: Fixture<&str>) {
+    assert_exactly_refused(
+        fixture.content(),
+        "SC0207",
+        "cannot satisfy trait constraint: (): TxView",
+    );
+}
+
+// A context value cannot be made in user code by a constructor: the qualified
+// and the unqualified form, a pattern on the constructor, and a claim.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_qualified_verify", glob: "main.sol")]
+fn frame_gallery_qualified_verify_is_refused(fixture: Fixture<&str>) {
+    assert_exactly_refused(
+        fixture.content(),
+        "SC0122",
+        "constructor `Verify.Verify` is not exported by module `std.frame`",
+    );
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_unqualified_verify", glob: "main.sol")]
+fn frame_gallery_unqualified_verify_is_refused(fixture: Fixture<&str>) {
+    assert_exactly_refused(
+        fixture.content(),
+        "SC0122",
+        "constructor `Verify.Verify` is not exported by module `std.frame`",
+    );
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_qualified_claim", glob: "main.sol")]
+fn frame_gallery_qualified_claim_is_refused(fixture: Fixture<&str>) {
+    assert_exactly_refused(
+        fixture.content(),
+        "SC0122",
+        "constructor `Claim.Claim` is not exported by module `std.frame`",
+    );
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_verify_pattern", glob: "main.sol")]
+fn frame_gallery_verify_pattern_is_refused(fixture: Fixture<&str>) {
+    assert_exactly_refused(
+        fixture.content(),
+        "SC0122",
+        "constructor `Verify.Verify` is not exported by module `std.frame`",
+    );
+}
+
+// KNOWN GAP, confirmed: this test documents current behavior, not the intended
+// one. A `Verify` context can be made in user code without `enterVerify`: the
+// language accepts an uninitialized `let` of the sealed type, and `proves` then
+// reads the frame (HASCLAIM) through the value, without the entry checks (caller
+// is the entry point, VERIFY mode, matching shape), so the checks that make a
+// context mean "here" are skipped. The program compiles with the Yul and the
+// Sonatina backends without a diagnostic (observed with the `solcore` driver).
+// A fix would refuse a `let` without a value for a type whose constructor is
+// not in scope; that is a language rule and is left to the project lead.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_uninitialized_context", glob: "main.sol")]
+fn frame_gallery_uninitialized_context_is_accepted_known_gap(fixture: Fixture<&str>) {
+    assert_eq!(gallery_refusals(fixture.content()), []);
+}
+
+// Gallery row 7 variants: no entry instance applies to a Grant that is not
+// delivered by a non-payable method with a VERIFY context in front.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_payable_grant", glob: "main.sol")]
+fn frame_gallery_payable_grant_is_refused(fixture: Fixture<&str>) {
+    assert_refused_with_code(
+        fixture.content(),
+        "SC0207",
+        &["RunContract", "approveAll", "Payable", "Grant"],
+    );
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_self_call_grant", glob: "main.sol")]
+fn frame_gallery_self_call_grant_is_refused(fixture: Fixture<&str>) {
+    assert_refused_with_code(
+        fixture.content(),
+        "SC0207",
+        &["RunContract", "approveAll", "SelfCall", "Grant"],
+    );
+}
+
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_two_contexts", glob: "main.sol")]
+fn frame_gallery_two_contexts_are_refused(fixture: Fixture<&str>) {
+    assert_refused_with_code(
+        fixture.content(),
+        "SC0207",
+        &[
+            "RunContract",
+            "approveAll",
+            "pair<SelfCall, Verify<",
+            "Grant",
+        ],
+    );
+}
+
+// `deliverGrant` takes the context, so a scope word cannot be passed to it.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_unrequested_scope", glob: "main.sol")]
+fn frame_gallery_unrequested_scope_is_refused(fixture: Fixture<&str>) {
+    assert_exactly_refused(
+        fixture.content(),
+        "SC0207",
+        "cannot satisfy trait constraint: uint256: GrantContext",
+    );
+}
+
+// KNOWN GAP: this test documents current behavior, not the intended one.
+// `GrantContext` is an open class, so a user type with an instance that names
+// scope 3 is a context for `deliverGrant`, which then approves it. The protocol
+// still refuses a scope outside the frame's allowed scope, so a transaction
+// becomes invalid rather than over-approved; the token is mistake-proofing, as
+// the rest of the context design is (gallery row 10 covers the raw opcode).
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_user_grant_context", glob: "main.sol")]
+fn frame_gallery_user_grant_context_is_accepted_known_gap(fixture: Fixture<&str>) {
+    assert_eq!(gallery_refusals(fixture.content()), []);
+}
+
+/// The dispatch surface of contract `C` of a program that imports the standard
+/// library: its diagnostics, and for each method its signature, input names and
+/// output count.
+fn entry_surface(src: &str) -> (Vec<Diagnostic>, Vec<(String, Vec<String>, usize)>) {
+    let (mut db, key) = db_with_main(src);
+    insert_real_std_modules(&mut db);
+    let module = parse_file_to_hir(&db, db.module_files[&key]).module(&db);
+    let surface = contract_dispatch_surface(&db, module, contract_named(&db, module, "C"));
+    let methods = surface
+        .methods
+        .iter()
+        .map(|method| {
+            (
+                method.signature.clone(),
+                method
+                    .inputs
+                    .iter()
+                    .map(|input| input.name.clone())
+                    .collect(),
+                method.outputs.len(),
+            )
+        })
+        .collect();
+    (surface.diagnostics, methods)
+}
+
+// OPEN DECISION (review finding 2): these tests document current behavior.
+// Whether `pragma entry-type` may appear outside the standard library is a
+// language question that is with the project lead; nothing refuses it today.
+//
+// A user entry type is exempt from all ABI evidence. The surface and the ABI
+// JSON describe `f(uint256)` with one input, while the dispatcher is expected
+// (from reading the source, not run) to decode the hidden parameter from
+// calldata too, through the user's own `ABIDecode`.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/entry_type_user_module_hides_a_parameter", glob: "main.sol")]
+fn entry_type_in_a_user_module_hides_a_parameter_open_decision(fixture: Fixture<&str>) {
+    assert_eq!(gallery_refusals(fixture.content()), []);
+    let (diagnostics, methods) = entry_surface(fixture.content());
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(
+        methods,
+        [("f(uint256)".to_owned(), vec!["x".to_owned()], 1)]
+    );
+}
+
+// OPEN DECISION (review finding 2): the same exemption applies to a result. A
+// user entry type with its own `ABIEncode` is returned with data, while the
+// surface lists no outputs.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/entry_type_user_module_result_has_no_outputs", glob: "main.sol")]
+fn entry_type_in_a_user_module_hides_a_result_open_decision(fixture: Fixture<&str>) {
+    assert_eq!(gallery_refusals(fixture.content()), []);
+    let (diagnostics, methods) = entry_surface(fixture.content());
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(methods, [("g()".to_owned(), Vec::<String>::new(), 0)]);
+}
+
+// OPEN DECISION (review finding 2): a user entry type with its own
+// `GrantContext` instance gives a method that returns `Grant` with no entry
+// check at all (the context is made by the user's own `ABIDecode`).
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/entry_type_user_module_grant_context", glob: "main.sol")]
+fn entry_type_in_a_user_module_delivers_a_grant_open_decision(fixture: Fixture<&str>) {
+    assert_eq!(gallery_refusals(fixture.content()), []);
+    let (diagnostics, methods) = entry_surface(fixture.content());
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(
+        methods,
+        [("validate()".to_owned(), Vec::<String>::new(), 0)]
+    );
+}
+
+// OPEN DECISION (review finding 2, last part): a pragma that names a type the
+// module does not define is ignored without a diagnostic.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/entry_type_naming_a_missing_type_is_ignored", glob: "main.sol")]
+fn entry_type_pragma_naming_a_missing_type_is_ignored_open_decision(fixture: Fixture<&str>) {
+    let (diagnostics, methods) = entry_surface(fixture.content());
+    assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    assert_eq!(
+        methods,
+        [("f(uint256)".to_owned(), vec!["x".to_owned()], 1)]
+    );
+}
