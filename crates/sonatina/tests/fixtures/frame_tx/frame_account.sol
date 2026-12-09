@@ -41,7 +41,9 @@ contract SolcoreFrameAccount {
                 approveFrame(3);
             }
         }
-        assembly { revert(0, 0) }
+        assembly {
+            revert(0, 0)
+        }
     }
 
     function record() public returns (()) {
