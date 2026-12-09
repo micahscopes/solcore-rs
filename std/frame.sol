@@ -51,6 +51,7 @@ export {
     SelfCall,
     enterVerify,
     enterSelf,
+    inVerifyFrame,
     Slot,
     Shape,
     RequestedScope,
@@ -335,6 +336,20 @@ function enterSelf() returns (SelfCall) {
         revertNotSelfCall();
     }
     return SelfCall;
+}
+
+// Whether this call is the top-level call of a VERIFY frame: the caller is the
+// entry point, which no ordinary call has, and the executing frame is in VERIFY
+// mode. It never halts, in a frame transaction or outside one: the frame
+// instructions are reached only after the caller check, which fails in every
+// ordinary call. An account that treats empty call data as its validation entry
+// in a VERIFY frame and as a plain transfer anywhere else asks this first.
+function inVerifyFrame() returns (bool) {
+    if (caller() != Typedef.rep(entryPoint())) {
+        return false;
+    }
+    let i: word = txparam(txParamCurrentFrameIndex());
+    return frameparam(i, frameParamMode()) == frameModeVerify();
 }
 
 // --- Shapes ---
