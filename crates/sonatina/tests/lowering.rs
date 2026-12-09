@@ -21,8 +21,9 @@ use solcore_sonatina::{
     translate_hull_program_for, translate_hull_program_returning_runtime_entry,
 };
 use solcore_test_utils::{
-    FrontendTestDb, define_frontend_test_db, load_main_source, load_reachable_modules,
-    load_reachable_modules_with_file_urls, module_fs_snapshot_for_roots, repo_root_from_manifest,
+    FrontendTestDb, define_frontend_test_db, e2e::encode_hex, load_main_source,
+    load_reachable_modules, load_reachable_modules_with_file_urls, module_fs_snapshot_for_roots,
+    repo_root_from_manifest,
 };
 use sonatina_codegen::{EvmCompile, OptLevel};
 use sonatina_ir::{Module, ir_writer::ModuleWriter};
@@ -642,28 +643,8 @@ contract StorageContract {
     insta::assert_snapshot!("source_storage_ir", ir);
 }
 
-const FRAME_VALIDATOR: &str = r#"
-pragma solcore;
-import * from std;
-import { txparam, hasclaim } from std.opcodes;
-import { txParamSigHash, secp256k1Verifier } from std.eip8141;
-
-contract FrameValidator {
-  key: bytes32;
-
-  function validate() returns (word) {
-    if (tobool(hasclaim(Typedef.rep(secp256k1Verifier()), Typedef.rep(key), txparam(txParamSigHash())))) {
-      assembly { approve(0, 0, 3) }
-    }
-    assembly { revert(0, 0) }
-    return 0;
-  }
-
-  function main() returns (word) {
-    return validate();
-  }
-}
-"#;
+const FRAME_VALIDATOR: &str =
+    include_str!("../../test-utils/tests/fixtures/frame_tx/frame_validator.sol");
 
 #[test]
 fn frame_transaction_validator_lowers_to_bogota_instructions() {
@@ -691,7 +672,7 @@ fn frame_transaction_validator_lowers_to_bogota_instructions() {
 #[test]
 fn frame_transaction_validator_compiles_for_bogota_only() {
     let (bogota, _) = lower_source_for(FRAME_VALIDATOR, EvmVersion::Bogota);
-    let bytes = runtime_bytes(bogota).expect("bogota compiles the frame opcodes");
+    let bytes = compile_section_bytes(bogota, OptLevel::O0, "runtime");
     for (opcode, name) in [(0xb0, "TXPARAM"), (0xb4, "HASCLAIM"), (0xaa, "APPROVE")] {
         assert!(
             bytes.contains(&opcode),
@@ -711,27 +692,11 @@ const FRAME_ACCOUNT: &str = include_str!("fixtures/frame_tx/frame_account.sol");
 /// frame transactions executes end to end (the opcodes are not run here).
 #[test]
 fn frame_account_sample_compiles_to_bogota_runtime() {
-    fn runtime(module: Module, opt_level: OptLevel) -> Vec<u8> {
-        let artifacts = EvmCompile::new(module)
-            .with_opt_level(opt_level)
-            .compile()
-            .expect("the frame account compiles for bogota");
-        artifacts
-            .into_iter()
-            .flat_map(|artifact| artifact.sections)
-            .filter(|(name, _)| name.0.as_str() == "runtime")
-            .flat_map(|(_, section)| section.bytes)
-            .collect()
-    }
-    fn hex(bytes: &[u8]) -> String {
-        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-    }
-
     for opt_level in [OptLevel::O0, OptLevel::O2] {
         // The std dispatch derives the method selectors at compile time; with
         // in-memory imports the specializer reports comptime failures.
         let (module, _) = lower_source_target(FRAME_ACCOUNT, true, EvmVersion::Bogota);
-        let bytes = runtime(module, opt_level);
+        let bytes = compile_section_bytes(module, opt_level, "runtime");
         // TXPARAM, FRAMEDATALOAD, FRAMEPARAM, HASCLAIM and APPROVE.
         for (opcode, name) in [
             (0xb0, "TXPARAM"),
@@ -743,11 +708,11 @@ fn frame_account_sample_compiles_to_bogota_runtime() {
             assert!(
                 bytes.contains(&opcode),
                 "{opt_level:?}: {name} (0x{opcode:02x}) missing from {}",
-                hex(&bytes)
+                encode_hex(&bytes)
             );
         }
         if opt_level == OptLevel::O2 {
-            insta::assert_snapshot!("frame_account_bogota_runtime_o2", hex(&bytes));
+            insta::assert_snapshot!("frame_account_bogota_runtime_o2", encode_hex(&bytes));
         }
     }
 }
@@ -755,26 +720,7 @@ fn frame_account_sample_compiles_to_bogota_runtime() {
 #[test]
 fn user_function_named_approve_coexists_with_the_approve_builtin() {
     let (_, ir) = lower_source_for(
-        r#"
-pragma solcore;
-import * from std;
-
-contract Token {
-  function approve(spender: word, amount: word) returns (word) {
-    return spender + amount;
-  }
-
-  function main() returns (word) {
-    let seed: word;
-    assembly { seed := callvalue() }
-    let granted: word = approve(seed, 2);
-    if (granted == 4) {
-      assembly { approve(0, 0, 3) }
-    }
-    return granted;
-  }
-}
-"#,
+        include_str!("../../test-utils/tests/fixtures/frame_tx/approve_coexists.sol"),
         EvmVersion::Bogota,
     );
 
@@ -782,31 +728,20 @@ contract Token {
     assert!(ir.contains("approve_5f"), "{ir}");
 }
 
-const TRANSACTION_TRACE: &str = r#"
-pragma solcore;
-contract C {
-  function main() returns (word) {
-    let a: word;
-    assembly {
-      a := txtrace(7, 9)
-      eventdatacopy(1, 2, 3, 4)
-    }
-    return a;
-  }
-}
-"#;
+const TRANSACTION_TRACE: &str =
+    include_str!("../../test-utils/tests/fixtures/frame_tx/transaction_trace.sol");
 
-fn runtime_bytes(module: Module) -> Result<Vec<u8>, String> {
+fn compile_section_bytes(module: Module, opt_level: OptLevel, section: &str) -> Vec<u8> {
     let artifacts = EvmCompile::new(module)
-        .with_opt_level(OptLevel::O0)
+        .with_opt_level(opt_level)
         .compile()
-        .map_err(|errors| format!("{errors:?}"))?;
-    Ok(artifacts
+        .unwrap_or_else(|errors| panic!("{opt_level:?} {section} compilation failed: {errors:?}"));
+    artifacts
         .into_iter()
         .flat_map(|artifact| artifact.sections)
-        .filter(|(name, _)| name.0.as_str() == "runtime")
+        .filter(|(name, _)| name.0.as_str() == section)
         .flat_map(|(_, section)| section.bytes)
-        .collect())
+        .collect()
 }
 
 #[test]
@@ -822,7 +757,7 @@ fn transaction_trace_builtins_lower_with_the_first_argument_as_the_first_operand
 
     // The pushes run from the last operand to the first, so the first operand is
     // on top when the opcode runs.
-    let bytes = runtime_bytes(module).expect("bogota compiles the transaction trace opcodes");
+    let bytes = compile_section_bytes(module, OptLevel::O0, "runtime");
     for (sequence, name) in [
         (&[0x60, 9, 0x60, 7, 0xb6][..], "TXTRACE"),
         (
@@ -859,26 +794,13 @@ fn trace_target() -> EvmTarget {
 #[test]
 fn transaction_trace_wrappers_lower_to_bogota_instructions() {
     let (module, ir) = lower_source_for(
-        r#"
-pragma solcore;
-import * from std;
-import { txtrace, eventdatacopy } from std.opcodes;
-import { frameModeAssert, txTraceEventDataLength } from std.eip7906;
-
-contract Trace {
-  function main() returns (word) {
-    let size: word = txtrace(txTraceEventDataLength(), 0);
-    eventdatacopy(0, 128, 0, size);
-    return frameModeAssert();
-  }
-}
-"#,
+        include_str!("../../test-utils/tests/fixtures/frame_tx/trace_wrappers.sol"),
         trace_target(),
     );
 
     assert!(ir.contains("evm_tx_trace "), "{ir}");
     assert!(ir.contains("evm_event_data_copy "), "{ir}");
-    let bytes = runtime_bytes(module).expect("bogota compiles the transaction trace opcodes");
+    let bytes = compile_section_bytes(module, OptLevel::O0, "runtime");
     for (opcode, name) in [(0xb6, "TXTRACE"), (0xb7, "EVENTDATACOPY")] {
         assert!(
             bytes.contains(&opcode),
@@ -1681,21 +1603,13 @@ fn assert_verified(module: &Module) {
 #[path = "source_regressions/mod.rs"]
 mod source_regressions;
 
-const DISPATCH_BASIC_SHAPE: &str = r#"
-pragma solcore;
-import * from std;
-import * from std.dispatch;
+const DISPATCH_BASIC_SHAPE: &str =
+    include_str!("../../test-utils/tests/fixtures/frame_tx/dispatch_basic_shape.sol");
 
-contract DispatchBasicShape {
-  function id(x : uint256) public returns (uint256) {
-    return x;
-  }
-
-  function answer() public returns (uint256) {
-    return uint256(42);
-  }
+fn section_hex(source: &str, section: &str) -> String {
+    let (module, _) = lower_source_target(source, true, EvmVersion::Osaka);
+    encode_hex(&compile_section_bytes(module, OptLevel::O2, section))
 }
-"#;
 
 /// The O2 runtime of two ordinary contracts, byte for byte. A change to
 /// `std.dispatch` that is meant to leave ordinary contracts alone (the frame
@@ -1703,28 +1617,16 @@ contract DispatchBasicShape {
 /// these bytes: the snapshots are not to be accepted when they change.
 #[test]
 fn ordinary_dispatch_runtime_is_pinned() {
-    fn runtime_hex(source: &str) -> String {
-        let (module, _) = lower_source_target(source, true, EvmVersion::Osaka);
-        let artifacts = EvmCompile::new(module)
-            .with_opt_level(OptLevel::O2)
-            .compile()
-            .expect("the contract compiles");
-        artifacts
-            .into_iter()
-            .flat_map(|artifact| artifact.sections)
-            .filter(|(name, _)| name.0.as_str() == "runtime")
-            .flat_map(|(_, section)| section.bytes)
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
-    }
-
     insta::assert_snapshot!(
         "ordinary_dispatch_answer_o2",
-        runtime_hex(include_str!("../../../tests/e2e/00answer/main.sol"))
+        section_hex(
+            include_str!("../../../tests/e2e/00answer/main.sol"),
+            "runtime"
+        )
     );
     insta::assert_snapshot!(
         "ordinary_dispatch_basic_shape_o2",
-        runtime_hex(DISPATCH_BASIC_SHAPE)
+        section_hex(DISPATCH_BASIC_SHAPE, "runtime")
     );
 }
 
@@ -1738,21 +1640,6 @@ fn ordinary_dispatch_runtime_is_pinned() {
 /// not to be accepted when they change.
 #[test]
 fn ordinary_dispatch_classes_are_pinned() {
-    fn section_hex(source: &str, section: &str) -> String {
-        let (module, _) = lower_source_target(source, true, EvmVersion::Osaka);
-        let artifacts = EvmCompile::new(module)
-            .with_opt_level(OptLevel::O2)
-            .compile()
-            .expect("the contract compiles");
-        artifacts
-            .into_iter()
-            .flat_map(|artifact| artifact.sections)
-            .filter(|(name, _)| name.0.as_str() == section)
-            .flat_map(|(_, section)| section.bytes)
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
-    }
-
     insta::assert_snapshot!(
         "ordinary_payable_o2",
         section_hex(
@@ -1823,25 +1710,9 @@ const PQ_WALLET: &str = include_str!("fixtures/frame_tx/pq_wallet.sol");
 /// executes exactly this code.
 #[test]
 fn pq_wallet_compiles_to_bogota_runtime() {
-    fn runtime(module: Module, opt_level: OptLevel) -> Vec<u8> {
-        let artifacts = EvmCompile::new(module)
-            .with_opt_level(opt_level)
-            .compile()
-            .expect("the account compiles for bogota");
-        artifacts
-            .into_iter()
-            .flat_map(|artifact| artifact.sections)
-            .filter(|(name, _)| name.0.as_str() == "runtime")
-            .flat_map(|(_, section)| section.bytes)
-            .collect()
-    }
-    fn hex(bytes: &[u8]) -> String {
-        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
-    }
-
     for opt_level in [OptLevel::O0, OptLevel::O2] {
         let (module, _) = lower_source_target(PQ_WALLET, true, EvmVersion::Bogota);
-        let bytes = runtime(module, opt_level);
+        let bytes = compile_section_bytes(module, opt_level, "runtime");
         // CALLER, TXPARAM, FRAMEPARAM, HASCLAIM and APPROVE.
         for (opcode, name) in [
             (0x33, "CALLER"),
@@ -1853,11 +1724,11 @@ fn pq_wallet_compiles_to_bogota_runtime() {
             assert!(
                 bytes.contains(&opcode),
                 "{opt_level:?}: {name} (0x{opcode:02x}) missing from {}",
-                hex(&bytes)
+                encode_hex(&bytes)
             );
         }
         if opt_level == OptLevel::O2 {
-            insta::assert_snapshot!("pq_wallet_bogota_runtime_o2", hex(&bytes));
+            insta::assert_snapshot!("pq_wallet_bogota_runtime_o2", encode_hex(&bytes));
         }
     }
 }
@@ -1971,7 +1842,7 @@ fn setselfdelegate_lowers_and_requires_bogota() {
     let (_, source) = DEVNET_CONTRACTS[1];
     let (module, ir) = lower_source_target(source, true, EvmVersion::Bogota);
     assert!(ir.contains("evm_set_self_delegate "), "{ir}");
-    let bytes = runtime_bytes(module).expect("Bogota supports SETSELFDELEGATE");
+    let bytes = compile_section_bytes(module, OptLevel::O0, "runtime");
     assert!(bytes.contains(&0xa7), "{bytes:02x?}");
     for fork in [EvmVersion::Osaka, EvmVersion::Amsterdam] {
         let error = try_lower_source_target(source, true, fork)

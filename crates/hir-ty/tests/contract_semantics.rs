@@ -2134,45 +2134,44 @@ fn pq_wallet_abi_json() {
     // dispatcher and its Grant leaves the frame by APPROVE. `rotate` has the
     // one ABI input after its context. The payable fallback is the
     // entry for a plain transfer of ether.
-    let expected = concat!(
-        "[\n",
-        "  {\n",
-        "    \"inputs\": [\n",
-        "      {\n",
-        "        \"internalType\": \"bytes32\",\n",
-        "        \"name\": \"key\",\n",
-        "        \"type\": \"bytes32\"\n",
-        "      }\n",
-        "    ],\n",
-        "    \"stateMutability\": \"nonpayable\",\n",
-        "    \"type\": \"constructor\"\n",
-        "  },\n",
-        "  {\n",
-        "    \"inputs\": [],\n",
-        "    \"name\": \"validate\",\n",
-        "    \"outputs\": [],\n",
-        "    \"stateMutability\": \"nonpayable\",\n",
-        "    \"type\": \"function\"\n",
-        "  },\n",
-        "  {\n",
-        "    \"inputs\": [\n",
-        "      {\n",
-        "        \"internalType\": \"bytes32\",\n",
-        "        \"name\": \"key\",\n",
-        "        \"type\": \"bytes32\"\n",
-        "      }\n",
-        "    ],\n",
-        "    \"name\": \"rotate\",\n",
-        "    \"outputs\": [],\n",
-        "    \"stateMutability\": \"nonpayable\",\n",
-        "    \"type\": \"function\"\n",
-        "  },\n",
-        "  {\n",
-        "    \"stateMutability\": \"payable\",\n",
-        "    \"type\": \"fallback\"\n",
-        "  }\n",
-        "]\n"
-    );
+    let expected = r#"[
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "key",
+        "type": "bytes32"
+      }
+    ],
+    "stateMutability": "nonpayable",
+    "type": "constructor"
+  },
+  {
+    "inputs": [],
+    "name": "validate",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "inputs": [
+      {
+        "internalType": "bytes32",
+        "name": "key",
+        "type": "bytes32"
+      }
+    ],
+    "name": "rotate",
+    "outputs": [],
+    "stateMutability": "nonpayable",
+    "type": "function"
+  },
+  {
+    "stateMutability": "payable",
+    "type": "fallback"
+  }
+]
+"#;
     assert_eq!(abi, expected);
 }
 

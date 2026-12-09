@@ -174,21 +174,7 @@ fn dispatch_basic_shape_yul_snapshot() {
         "dispatch_basic_shape",
         render_source(
             "dispatch_basic_shape",
-            r#"
-pragma solcore;
-import * from std;
-import * from std.dispatch;
-
-contract DispatchBasicShape {
-  function id(x : uint256) public returns (uint256) {
-    return x;
-  }
-
-  function answer() public returns (uint256) {
-    return uint256(42);
-  }
-}
-"#,
+            include_str!("../../test-utils/tests/fixtures/frame_tx/dispatch_basic_shape.sol"),
         )
     );
 }
@@ -1134,28 +1120,7 @@ contract C {
 fn frame_transaction_opcodes_are_emitted_through_verbatim() {
     let yul = render_source_for(
         "frame_validator",
-        r#"
-pragma solcore;
-import * from std;
-import { txparam, hasclaim } from std.opcodes;
-import { txParamSigHash, secp256k1Verifier } from std.eip8141;
-
-contract FrameValidator {
-  key: bytes32;
-
-  function validate() returns (word) {
-    if (tobool(hasclaim(Typedef.rep(secp256k1Verifier()), Typedef.rep(key), txparam(txParamSigHash())))) {
-      assembly { approve(0, 0, 3) }
-    }
-    assembly { revert(0, 0) }
-    return 0;
-  }
-
-  function main() returns (word) {
-    return validate();
-  }
-}
-"#,
+        include_str!("../../test-utils/tests/fixtures/frame_tx/frame_validator.sol"),
         EvmVersion::Bogota.into(),
     );
 
@@ -1210,26 +1175,7 @@ contract C {
 fn user_function_named_approve_coexists_with_the_approve_builtin() {
     let yul = render_source_for(
         "approve_coexists",
-        r#"
-pragma solcore;
-import * from std;
-
-contract Token {
-  function approve(spender: word, amount: word) returns (word) {
-    return spender + amount;
-  }
-
-  function main() returns (word) {
-    let seed: word;
-    assembly { seed := callvalue() }
-    let granted: word = approve(seed, 2);
-    if (granted == 4) {
-      assembly { approve(0, 0, 3) }
-    }
-    return granted;
-  }
-}
-"#,
+        include_str!("../../test-utils/tests/fixtures/frame_tx/approve_coexists.sol"),
         EvmVersion::Bogota.into(),
     );
 
@@ -1241,19 +1187,7 @@ contract Token {
 fn transaction_trace_opcodes_keep_their_argument_order_in_verbatim() {
     let yul = render_source_for(
         "verbatim_transaction_trace",
-        r#"
-pragma solcore;
-contract C {
-  function main() returns (word) {
-    let a: word;
-    assembly {
-      a := txtrace(7, 9)
-      eventdatacopy(1, 2, 3, 4)
-    }
-    return a;
-  }
-}
-"#,
+        include_str!("../../test-utils/tests/fixtures/frame_tx/transaction_trace.sol"),
         "bogota+7906".parse().unwrap(),
     );
 
@@ -1271,20 +1205,7 @@ contract C {
 fn transaction_trace_wrappers_are_emitted_through_verbatim() {
     let yul = render_source_for(
         "transaction_trace_wrappers",
-        r#"
-pragma solcore;
-import * from std;
-import { txtrace, eventdatacopy } from std.opcodes;
-import { frameModeAssert, txTraceEventDataLength } from std.eip7906;
-
-contract Trace {
-  function main() returns (word) {
-    let size: word = txtrace(txTraceEventDataLength(), 0);
-    eventdatacopy(0, 128, 0, size);
-    return frameModeAssert();
-  }
-}
-"#,
+        include_str!("../../test-utils/tests/fixtures/frame_tx/trace_wrappers.sol"),
         "bogota+7906".parse().unwrap(),
     );
 
@@ -1629,21 +1550,7 @@ case Option.Some(x) { return x; }}
             "snapshot_dispatch_basic_shape".to_owned(),
             render_source(
                 "dispatch_basic_shape",
-                r#"
-pragma solcore;
-import * from std;
-import * from std.dispatch;
-
-contract DispatchBasicShape {
-  function id(x : uint256) public returns (uint256) {
-    return x;
-  }
-
-  function answer() public returns (uint256) {
-    return uint256(42);
-  }
-}
-"#,
+                include_str!("../../test-utils/tests/fixtures/frame_tx/dispatch_basic_shape.sol"),
             ),
         ),
         (
