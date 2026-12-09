@@ -297,7 +297,9 @@ function decode_calldata_args<args>(pargs: Proxy<args>) returns (args) where arg
 }
 
 function do_exec<args, rets, fn>(pargs: Proxy<args>, prets: Proxy<rets>, fn: fn) returns (()) where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
-    let args: args = decode_calldata_args(pargs);
+    require(calldatasize() >= (ABIAttribs.headSize(pargs) + 4), Error(0x08638556)); // ABIInputTruncated()
+    let input: calldata<bytes> = calldata(4);
+    let args: args = abi_decode(input, pargs, @CalldataWordReader);
 
     // call fn with args
     // TODO: why are type annotations needed here?
