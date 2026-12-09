@@ -522,3 +522,70 @@ fn pipeline_error(message: impl Into<String>) -> E2eFailure {
 fn repo_root() -> PathBuf {
     repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"))
 }
+
+/// Writes the code of every end-to-end fixture, so that two revisions of the
+/// compiler can be compared byte for byte. For each fixture `<name>` of
+/// `tests/e2e` and each optimization level it writes `<name>.<o0|o2>.<section>.hex`
+/// (sections `init` and `runtime`) into the directory named by
+/// `SOLCORE_ARTIFACT_DIR`, or `<name>.err` with the failure when the fixture does
+/// not compile:
+///
+/// `SOLCORE_ARTIFACT_DIR=/path cargo test -p solcore-sonatina --test e2e -- --ignored write_fixture_code`
+#[test]
+#[ignore = "writes files; set SOLCORE_ARTIFACT_DIR"]
+fn write_fixture_code() {
+    let dir = PathBuf::from(
+        std::env::var_os("SOLCORE_ARTIFACT_DIR").expect("SOLCORE_ARTIFACT_DIR is not set"),
+    );
+    std::fs::create_dir_all(&dir).expect("create the artifact directory");
+    let mut fixtures = std::fs::read_dir(repo_root().join("tests/e2e"))
+        .expect("tests/e2e exists")
+        .map(|entry| entry.expect("read tests/e2e").path())
+        .filter(|path| path.join("main.sol").is_file())
+        .collect::<Vec<_>>();
+    fixtures.sort();
+    for fixture in fixtures {
+        let name = fixture
+            .file_name()
+            .expect("fixture directory name")
+            .to_string_lossy()
+            .into_owned();
+        let main = fixture.join("main.sol");
+        let dir = dir.clone();
+        run_in_large_stack(move || {
+            let lowered = match lower_fixture(&main) {
+                Ok(lowered) => lowered,
+                Err(failure) => {
+                    std::fs::write(dir.join(format!("{name}.err")), failure.to_string())
+                        .expect("write the failure");
+                    return;
+                }
+            };
+            for (label, opt_level) in [("o0", OptLevel::O0), ("o2", OptLevel::O2)] {
+                let module = translate_hull_program(lowered.db, &lowered.program)
+                    .expect("Hull translates to Sonatina");
+                let artifacts = match EvmCompile::new(module).with_opt_level(opt_level).compile() {
+                    Ok(artifacts) => artifacts,
+                    Err(errors) => {
+                        std::fs::write(
+                            dir.join(format!("{name}.{label}.err")),
+                            format!("{errors:?}"),
+                        )
+                        .expect("write the failure");
+                        continue;
+                    }
+                };
+                for artifact in artifacts {
+                    for (section, content) in artifact.sections {
+                        let hex = encode_hex(&content.bytes);
+                        std::fs::write(
+                            dir.join(format!("{name}.{label}.{}.hex", section.0.as_str())),
+                            format!("{hex}\n"),
+                        )
+                        .expect("write the code");
+                    }
+                }
+            }
+        });
+    }
+}

@@ -1681,6 +1681,93 @@ fn ordinary_dispatch_runtime_is_pinned() {
     );
 }
 
+/// More classes of ordinary contract, pinned the same way: payable methods
+/// (`payable`, `weth9`), a user-written fallback (`fallback`), methods with
+/// several parameters and a constructor with arguments (`mini-erc20`), string,
+/// bytes and fixed-size ABI values (`abi-encode-types`), algebraic data types
+/// (`abi-batch-adt`) and arrays (`abi-array-sum`). The pins are the O2 runtime
+/// bytes, and for the contracts with a constructor the O2 creation code, as the
+/// compiler before the frame transaction entry code made them. The snapshots are
+/// not to be accepted when they change.
+#[test]
+fn ordinary_dispatch_classes_are_pinned() {
+    fn section_hex(source: &str, section: &str) -> String {
+        let (module, _) = lower_source_target(source, true, EvmVersion::Osaka);
+        let artifacts = EvmCompile::new(module)
+            .with_opt_level(OptLevel::O2)
+            .compile()
+            .expect("the contract compiles");
+        artifacts
+            .into_iter()
+            .flat_map(|artifact| artifact.sections)
+            .filter(|(name, _)| name.0.as_str() == section)
+            .flat_map(|(_, section)| section.bytes)
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    insta::assert_snapshot!(
+        "ordinary_payable_o2",
+        section_hex(
+            include_str!("../../../tests/e2e/payable/main.sol"),
+            "runtime"
+        )
+    );
+    insta::assert_snapshot!(
+        "ordinary_weth9_o2",
+        section_hex(include_str!("../../../tests/e2e/weth9/main.sol"), "runtime")
+    );
+    insta::assert_snapshot!(
+        "ordinary_fallback_o2",
+        section_hex(
+            include_str!("../../../tests/e2e/fallback/main.sol"),
+            "runtime"
+        )
+    );
+    insta::assert_snapshot!(
+        "ordinary_mini_erc20_o2",
+        section_hex(
+            include_str!("../../../tests/e2e/mini-erc20/main.sol"),
+            "runtime"
+        )
+    );
+    insta::assert_snapshot!(
+        "ordinary_mini_erc20_creation_o2",
+        section_hex(
+            include_str!("../../../tests/e2e/mini-erc20/main.sol"),
+            "init"
+        )
+    );
+    insta::assert_snapshot!(
+        "ordinary_payable_constructor_creation_o2",
+        section_hex(
+            include_str!("../../../tests/e2e/payable-ctor/main.sol"),
+            "init"
+        )
+    );
+    insta::assert_snapshot!(
+        "ordinary_abi_types_o2",
+        section_hex(
+            include_str!("../../../tests/e2e/abi-encode-types/main.sol"),
+            "runtime"
+        )
+    );
+    insta::assert_snapshot!(
+        "ordinary_abi_adt_o2",
+        section_hex(
+            include_str!("../../../tests/e2e/abi-batch-adt/main.sol"),
+            "runtime"
+        )
+    );
+    insta::assert_snapshot!(
+        "ordinary_abi_array_o2",
+        section_hex(
+            include_str!("../../../tests/e2e/abi-array-sum/main.sol"),
+            "runtime"
+        )
+    );
+}
+
 const PQ_WALLET: &str = include_str!("fixtures/frame_tx/pq_wallet.sol");
 
 /// The post-quantum account, written with the typed frame library, compiles for
