@@ -1691,3 +1691,37 @@ fn assert_solc_strict_assembly(solc: &Path, label: &str, yul: &str) {
 
 #[path = "source_regressions/mod.rs"]
 mod source_regressions;
+
+#[test]
+fn setselfdelegate_passes_one_word_to_verbatim_and_returns_one_word() {
+    let (db, output) = specialize_src(
+        "setselfdelegate",
+        r#"
+pragma solcore;
+contract C {
+    function main() returns (word) {
+        let result: word;
+        assembly { result := setselfdelegate(119) }
+        return result;
+    }
+}
+"#,
+    );
+    assert_eq!(output.diagnostics, Vec::new(), "specialization diagnostics");
+    let emitted = hull::emit_module(db, &output.module, hull::EmitOptions::default());
+    assert_eq!(emitted.diagnostics, Vec::new(), "Hull emission diagnostics");
+    use sonatina_triple::EvmVersion;
+    for fork in [EvmVersion::Osaka, EvmVersion::Amsterdam, EvmVersion::Bogota] {
+        let yul = solcore_yul::render_hull_program_object_for(db, &emitted.program, None, fork);
+        if fork == EvmVersion::Bogota {
+            let yul = yul.expect("Bogota supports SETSELFDELEGATE");
+            assert!(yul.contains("verbatim_1i_1o(hex\"a7\", 119)"), "{yul}");
+        } else {
+            let error = yul.expect_err("SETSELFDELEGATE needs Bogota");
+            assert!(
+                error.message().contains("setselfdelegate requires bogota"),
+                "{error}"
+            );
+        }
+    }
+}

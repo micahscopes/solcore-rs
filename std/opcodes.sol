@@ -91,6 +91,7 @@ export {
     frameparam,
     hasclaim,
     setcodefrom,
+    setselfdelegate,
     txtrace,
     eventdatacopy
 };
@@ -776,4 +777,14 @@ function eventdatacopy(index: word, memStart: word, dataOffset: word, length: wo
     assembly {
         eventdatacopy(index, memStart, dataOffset, length)
     }
+}
+
+// EIP-7851. The low 160 bits select the delegate. Returns 1 on success or 0
+// for the zero address. Halts in a static context or without a delegation.
+function setselfdelegate(delegate: word) returns (word) {
+    let res: word;
+    assembly {
+        res := setselfdelegate(delegate)
+    }
+    return res;
 }

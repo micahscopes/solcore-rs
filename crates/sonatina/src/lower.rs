@@ -32,9 +32,9 @@ use sonatina_ir::{
             EvmLog0, EvmLog1, EvmLog2, EvmLog3, EvmLog4, EvmMalloc, EvmMcopy, EvmMload, EvmMsize,
             EvmMstore, EvmMstore8, EvmMulMod, EvmNumber, EvmOrigin, EvmPrevRandao, EvmReturn,
             EvmReturnDataCopy, EvmReturnDataSize, EvmRevert, EvmSdiv, EvmSelfBalance,
-            EvmSelfDestruct, EvmSetCodeFrom, EvmSignExtend, EvmSload, EvmSmod, EvmSstore,
-            EvmStaticCall, EvmStop, EvmTimestamp, EvmTload, EvmTstore, EvmTxParam, EvmTxTrace,
-            EvmUdiv, EvmUmod, inst_set::EvmInstSet,
+            EvmSelfDestruct, EvmSetCodeFrom, EvmSetSelfDelegate, EvmSignExtend, EvmSload, EvmSmod,
+            EvmSstore, EvmStaticCall, EvmStop, EvmTimestamp, EvmTload, EvmTstore, EvmTxParam,
+            EvmTxTrace, EvmUdiv, EvmUmod, inst_set::EvmInstSet,
         },
         logic::{And, Clz, Not, Or, Xor},
     },
@@ -2463,6 +2463,10 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
             )),
             "setcodefrom" => word(self.fb.insert_inst(
                 EvmSetCodeFrom::new(self.module.inst_set(), arg(0)?),
+                Type::I256,
+            )),
+            "setselfdelegate" => word(self.fb.insert_inst(
+                EvmSetSelfDelegate::new(self.module.inst_set(), arg(0)?),
                 Type::I256,
             )),
             // EIP-7906 (Bogota). `txtrace(param, index)` has `param` on top of the stack.

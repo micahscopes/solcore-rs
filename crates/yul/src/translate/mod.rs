@@ -5,6 +5,7 @@ use std::{
 };
 
 use hir::Db as HirDb;
+use sonatina_triple::EvmVersion;
 
 mod asm;
 mod location;
@@ -14,8 +15,8 @@ mod validate;
 
 use location::Location;
 pub use lower::{
-    render_hull_program, render_hull_program_object, render_hull_program_returning_runtime_entry,
-    translate_hull_program,
+    render_hull_program, render_hull_program_object, render_hull_program_object_for,
+    render_hull_program_returning_runtime_entry, translate_hull_program,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +45,7 @@ impl fmt::Display for TranslationError {
 impl Error for TranslationError {}
 
 struct Translator<'db> {
+    evm_version: EvmVersion,
     db: &'db dyn HirDb,
     counter: usize,
     name_counter: usize,
@@ -53,9 +55,10 @@ struct Translator<'db> {
 }
 
 impl<'db> Translator<'db> {
-    fn new(db: &'db dyn HirDb) -> Self {
+    fn new(db: &'db dyn HirDb, evm_version: EvmVersion) -> Self {
         Self {
             db,
+            evm_version,
             counter: 0,
             name_counter: 0,
             used_yul_names: BTreeSet::new(),

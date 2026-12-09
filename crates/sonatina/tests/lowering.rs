@@ -1937,3 +1937,66 @@ fn write_pq_wallet_artifacts() {
         }
     }
 }
+
+const DEVNET_CONTRACTS: [(&str, &str); 3] = [
+    (
+        "lean_account",
+        include_str!("fixtures/frame_tx/devnet/lean_account.sol"),
+    ),
+    (
+        "lean_migrator",
+        include_str!("fixtures/frame_tx/devnet/lean_migrator.sol"),
+    ),
+    (
+        "paymaster",
+        include_str!("fixtures/frame_tx/devnet/paymaster.sol"),
+    ),
+];
+
+#[test]
+fn setselfdelegate_lowers_and_requires_bogota() {
+    let (_, source) = DEVNET_CONTRACTS[1];
+    for fork in [EvmVersion::Osaka, EvmVersion::Amsterdam, EvmVersion::Bogota] {
+        let (module, ir) = lower_source_target(source, true, fork);
+        assert!(ir.contains("evm_set_self_delegate "), "{ir}");
+        let result = runtime_bytes(module);
+        if fork == EvmVersion::Bogota {
+            let bytes = result.expect("Bogota supports SETSELFDELEGATE");
+            assert!(bytes.contains(&0xa7), "{bytes:02x?}");
+        } else {
+            let error = result.expect_err("SETSELFDELEGATE needs Bogota");
+            assert!(
+                error.contains("bogota") && error.contains("evm_set_self_delegate"),
+                "{error}"
+            );
+        }
+    }
+}
+
+/// Writes creation and runtime artifacts for the three devnet fixtures.
+#[test]
+#[ignore = "writes files; set SOLCORE_ARTIFACT_DIR"]
+fn write_devnet_artifacts() {
+    let dir = PathBuf::from(std::env::var_os("SOLCORE_ARTIFACT_DIR").expect("output directory"));
+    for (label, source) in DEVNET_CONTRACTS {
+        let (module, _) = lower_source_target(source, true, EvmVersion::Bogota);
+        let artifacts = EvmCompile::new(module)
+            .with_opt_level(OptLevel::O2)
+            .compile()
+            .expect("the devnet fixture compiles for Bogota");
+        for artifact in artifacts {
+            for (name, section) in artifact.sections {
+                let hex: String = section
+                    .bytes
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect();
+                std::fs::write(
+                    dir.join(format!("{label}.sonatina-o2.{}.hex", name.0.as_str())),
+                    format!("0x{hex}\n"),
+                )
+                .expect("write the artifact");
+            }
+        }
+    }
+}

@@ -45,7 +45,7 @@ pub(crate) struct Args {
     pub(crate) emit_yul: Option<EmitTarget>,
     /// Optional Sonatina IR output target.
     pub(crate) emit_sonatina: Option<EmitTarget>,
-    /// EVM version targeted by `--emit-sonatina` output.
+    /// EVM version targeted by backend output.
     pub(crate) evm_version: sonatina::EvmVersion,
     /// Optional top-level Yul object selection for strict-assembly output.
     pub(crate) emit_yul_object: Option<String>,
@@ -656,7 +656,7 @@ Options:
   --emit-yul[=FILE]                  Emit Yul strict assembly to stdout or FILE
   --emit-sonatina[=FILE]             Emit Sonatina IR to stdout or FILE
   --evm-version osaka|amsterdam|bogota
-                                      Target EVM version of --emit-sonatina output (default: osaka)
+                                      Target EVM version of backend output (default: osaka)
   --emit-yul-object NAME             Select one top-level Yul object for --emit-yul
   --pe-fuel N                        Set partial-evaluation total work fuel (default: 8192)
   --pe-depth N                       Set specialization/evaluator depth (default: 128)

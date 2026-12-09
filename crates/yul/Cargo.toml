@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 hir = { workspace = true }
+sonatina-triple = { workspace = true }
 hull = { path = "../hull", package = "solcore-hull" }
 
 [dev-dependencies]

@@ -251,6 +251,7 @@ impl<'db> Translator<'db> {
                     args.iter()
                         .map(|arg| self.convert_yul_expr(arg, asm))
                         .collect::<Result<Vec<_>, _>>()?,
+                    self.evm_version,
                 )?
             }
             YulExprKind::Error => Expr::ident("error"),

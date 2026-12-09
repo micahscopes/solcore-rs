@@ -1,0 +1,19 @@
+pragma solcore;
+
+import * from std;
+import * from std.dispatch;
+import { address as currentAddress, calldataload, calldatasize, revert_, setselfdelegate } from std.opcodes;
+
+contract LeanMigrator {
+    key: bytes32;
+
+    fallback() payable {
+        if (Typedef.rep(msgSender()) != currentAddress() || calldatasize()<64) {
+                revert_(0, 0);
+            }
+            key = bytes32(calldataload(0));
+            if (setselfdelegate(calldataload(32)) == 0) {
+                revert_(0, 0);
+            }
+        }
+    }

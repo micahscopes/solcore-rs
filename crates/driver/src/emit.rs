@@ -104,8 +104,13 @@ pub(crate) fn maybe_emit_backend_outputs(
         )?;
     }
     if let Some(target) = &args.emit_yul {
-        let yul = yul::render_hull_program_object(db, &program, args.emit_yul_object.as_deref())
-            .map_err(|err| BackendFailure::Message(format!("Yul translation failed:\n  {err}")))?;
+        let yul = yul::render_hull_program_object_for(
+            db,
+            &program,
+            args.emit_yul_object.as_deref(),
+            args.evm_version,
+        )
+        .map_err(|err| BackendFailure::Message(format!("Yul translation failed:\n  {err}")))?;
         write_emit_output(target, args.output_dir.as_deref(), &yul)?;
     }
     if let Some(target) = &args.emit_sonatina {

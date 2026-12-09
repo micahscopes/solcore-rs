@@ -402,7 +402,7 @@ impl<'db> InferCtx<'db> {
             },
             "iszero" | "not" | "clz" | "balance" | "calldataload" | "extcodesize"
             | "extcodehash" | "blockhash" | "blobhash" | "pop" | "mload" | "sload" | "tload"
-            | "selfdestruct" | "txparam" | "setcodefrom" => {
+            | "selfdestruct" | "txparam" | "setcodefrom" | "setselfdelegate" => {
                 let ret = if name == "selfdestruct" {
                     self.engine.fresh_var()
                 } else if name == "pop" {

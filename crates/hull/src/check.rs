@@ -975,6 +975,7 @@ fn builtin_funs<'db>(span: Span<'db>) -> BTreeMap<String, FunSig<'db>> {
         "blobhash",
         "txparam",
         "setcodefrom",
+        "setselfdelegate",
     ] {
         add(name, vec![word.clone()], word.clone());
     }
@@ -1089,9 +1090,8 @@ fn asm_builtin_sig<'db>(span: Span<'db>, name: &str) -> Option<FunSig<'db>> {
         | "keccak256" | "framedataload" | "frameparam" | "txtrace" => sig(2, word.clone()),
         "addmod" | "mulmod" | "hasclaim" => sig(3, word.clone()),
         "iszero" | "not" | "clz" | "balance" | "calldataload" | "extcodesize" | "extcodehash"
-        | "blockhash" | "blobhash" | "mload" | "sload" | "tload" | "txparam" | "setcodefrom" => {
-            sig(1, word.clone())
-        }
+        | "blockhash" | "blobhash" | "mload" | "sload" | "tload" | "txparam" | "setcodefrom"
+        | "setselfdelegate" => sig(1, word.clone()),
         "pop" | "selfdestruct" => sig(1, unit.clone()),
         "address" | "origin" | "caller" | "callvalue" | "calldatasize" | "codesize"
         | "gasprice" | "returndatasize" | "coinbase" | "timestamp" | "number" | "prevrandao"

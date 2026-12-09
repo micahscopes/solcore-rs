@@ -6,6 +6,7 @@ use hull::{
     Object as HullObject, PatKind, Program as HullProgram, Stmt as HullStmt, StmtKind,
     Ty as HullTy, TyKind,
 };
+use sonatina_triple::EvmVersion;
 
 use super::{
     TranslationError, Translator,
@@ -24,7 +25,7 @@ pub fn translate_hull_program<'db>(
     db: &'db dyn HirDb,
     program: &HullProgram<'db>,
 ) -> Result<Program, TranslationError> {
-    let mut translator = Translator::new(db);
+    let mut translator = Translator::new(db, EvmVersion::Osaka);
     translator.translate_program(program)
 }
 
@@ -40,7 +41,17 @@ pub fn render_hull_program_object<'db>(
     program: &HullProgram<'db>,
     object_name: Option<&str>,
 ) -> Result<String, TranslationError> {
-    let program = translate_hull_program(db, program)?;
+    render_hull_program_object_for(db, program, object_name, EvmVersion::Osaka)
+}
+
+/// Renders Yul for a particular EVM version.
+pub fn render_hull_program_object_for<'db>(
+    db: &'db dyn HirDb,
+    program: &HullProgram<'db>,
+    object_name: Option<&str>,
+    evm_version: EvmVersion,
+) -> Result<String, TranslationError> {
+    let program = Translator::new(db, evm_version).translate_program(program)?;
     render_strict_assembly_program(&program, object_name)
 }
 
@@ -416,7 +427,7 @@ impl<'db> Translator<'db> {
                 else {
                     unreachable!("identity handled above");
                 };
-                let call = builtin_call(name, yul_args)?;
+                let call = builtin_call(name, yul_args, self.evm_version)?;
                 if size_of_loc(&result_loc) == 0 {
                     out.push(Stmt::Expr(call));
                 } else {

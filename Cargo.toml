@@ -37,16 +37,16 @@ edition = "2024"
 rust-version = "1.97.0"
 license = "Apache-2.0"
 
-# Draft arrangement: build against the Sonatina draft branch that adds
-# the Bogota EVM version and the EIP-8141 / EIP-8298 instructions. To be
+# Local arrangement: build against the Sonatina worktree that adds
+# the Bogota EVM version and the draft frame and delegation instructions. To be
 # replaced by a rev bump of the pinned Sonatina dependencies above.
 [patch."https://github.com/fe-lang/sonatina"]
-sonatina-codegen = { git = "https://github.com/micahscopes/sonatina", rev = "e6a1aae69d1b989aa84d0785a0fa6ffa6c2336ad" }
-sonatina-ir = { git = "https://github.com/micahscopes/sonatina", rev = "e6a1aae69d1b989aa84d0785a0fa6ffa6c2336ad" }
-sonatina-triple = { git = "https://github.com/micahscopes/sonatina", rev = "e6a1aae69d1b989aa84d0785a0fa6ffa6c2336ad" }
-sonatina-verifier = { git = "https://github.com/micahscopes/sonatina", rev = "e6a1aae69d1b989aa84d0785a0fa6ffa6c2336ad" }
-sonatina-macros = { git = "https://github.com/micahscopes/sonatina", rev = "e6a1aae69d1b989aa84d0785a0fa6ffa6c2336ad" }
-sonatina-parser = { git = "https://github.com/micahscopes/sonatina", rev = "e6a1aae69d1b989aa84d0785a0fa6ffa6c2336ad" }
+sonatina-codegen = { path = "../../sonatina/local-pq-20261207/crates/codegen" }
+sonatina-ir = { path = "../../sonatina/local-pq-20261207/crates/ir" }
+sonatina-triple = { path = "../../sonatina/local-pq-20261207/crates/triple" }
+sonatina-verifier = { path = "../../sonatina/local-pq-20261207/crates/verifier" }
+sonatina-macros = { path = "../../sonatina/local-pq-20261207/crates/macros" }
+sonatina-parser = { path = "../../sonatina/local-pq-20261207/crates/parser" }
 
 # Native release builds favor compiler throughput. Browser bundles use the
 # separate `wasm-release` profile below so native and wasm builds do not trade
