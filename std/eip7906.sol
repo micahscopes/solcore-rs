@@ -36,8 +36,7 @@ export {
 //
 // The values below follow the draft and may change. The opcodes TXTRACE and
 // EVENTDATACOPY build on frame transactions (EIP-8141), halt unless they run in
-// an assertion frame, and need an EVM target of `bogota` (Sonatina backend with
-// `--evm-version bogota`).
+// an assertion frame, and require `--evm-version bogota+7906`.
 //
 // The language has no module-level constants, so every named constant is a
 // function without arguments.

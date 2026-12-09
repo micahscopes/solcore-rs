@@ -704,9 +704,7 @@ function selfdestruct(a: word) returns (()) {
     }
 }
 
-// The seven functions below wrap opcodes of EIP-8141 (frame transactions) and
-// EIP-8298 (SETCODEFROM). They require the Sonatina backend with `--evm-version
-// bogota`; the Yul backend emits them through `verbatim`.
+// EIP-8141 (frame transactions) is enabled by `--evm-version bogota`.
 function approve_(a: word, b: word, c: word) returns (()) {
     assembly {
         approve(a, b, c)
@@ -751,6 +749,7 @@ function hasclaim(a: word, b: word, c: word) returns (word) {
     return res;
 }
 
+// EIP-8298 requires `--evm-version bogota-7851+8298`.
 function setcodefrom(a: word) returns (word) {
     let res;
     assembly {
@@ -761,8 +760,7 @@ function setcodefrom(a: word) returns (word) {
 
 // The two functions below wrap opcodes of EIP-7906 (transaction trace), which
 // builds on frame transactions. Both halt unless they run in an assertion frame
-// of a frame transaction. They require the Sonatina backend with `--evm-version
-// bogota`; the Yul backend emits them through `verbatim`.
+// of a frame transaction and require `--evm-version bogota+7906`.
 function txtrace(param: word, index: word) returns (word) {
     let res;
     assembly {

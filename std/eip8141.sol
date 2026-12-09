@@ -49,8 +49,8 @@ export {
 // https://eips.ethereum.org/EIPS/eip-8141
 //
 // The values below follow the draft of 2026-12-05. The verifier addresses are
-// provisional devnet assignments. The opcodes need an EVM target of `bogota`
-// (Sonatina backend with `--evm-version bogota`).
+// provisional devnet assignments. The opcodes require `--evm-version bogota`,
+// which enables EIP-8141 by default.
 //
 // The language has no module-level constants, so every named constant is a
 // function without arguments.
