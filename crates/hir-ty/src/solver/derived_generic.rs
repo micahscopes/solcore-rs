@@ -16,6 +16,7 @@ pub fn generic_derivation_diagnostics<'db>(
         .into_iter()
         .filter(|info| manual.contains(&info.adt.def_id_value(db)))
         .filter(|info| !excluded.contains(&adt_name(db, info.adt)))
+        .filter(|info| !dispatch_role_of_adt(db, info.adt.def_id_value(db)).is_present())
         .map(|info| TypeckDiagnostic::GenericDeriveConflict {
             span: LabelSpan::from_span(db, info.adt.name_elem(db).span(db)),
             ty: adt_name(db, info.adt),
@@ -93,11 +94,7 @@ pub(super) fn no_generic_instance_for<'db>(
         let Item::Pragma(pragma) = item else {
             continue;
         };
-        // Entry types are not ABI values, so `entry-type` implies the exclusion.
-        if !matches!(
-            (*pragma.name(db).atom()).text(db),
-            "no-generic-instance-for" | crate::contract::ENTRY_TYPE_PRAGMA
-        ) {
+        if (*pragma.name(db).atom()).text(db) != "no-generic-instance-for" {
             continue;
         }
         excluded.extend(
@@ -199,20 +196,6 @@ fn imported_manual_generic_instance_types<'db>(
         }
     }
     types
-}
-
-fn ty_head_adt_def<'db>(db: &'db dyn Db, ty: Ty<'db>) -> Option<DefId<'db>> {
-    match ty.kind(db) {
-        TyKind::Named {
-            ctor:
-                TyCtor::User(crate::UserTyCtor {
-                    def,
-                    kind: crate::UserTyCtorKind::Adt,
-                }),
-            ..
-        } => Some(*def),
-        _ => None,
-    }
 }
 
 pub(super) fn local_adt_infos<'db>(
@@ -335,6 +318,7 @@ pub(super) fn derived_generic_instance_plan_with_resolutions<'db>(
     if info.type_vars.len() != own_param_count
         || info.adt.ctors(db).is_empty()
         || no_generic_instance_for(db, module).contains(&adt_name(db, info.adt))
+        || dispatch_role_of_adt(db, info.adt.def_id_value(db)).is_present()
         || manual_generic_instance_types(db, module, item_resolutions, generic)
             .contains(&info.adt.def_id_value(db))
     {

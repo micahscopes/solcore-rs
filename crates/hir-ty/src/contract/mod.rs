@@ -14,16 +14,15 @@ pub(crate) mod dispatch_abi;
 mod helpers;
 pub(crate) mod std_abi;
 
-pub(crate) use abi::ENTRY_TYPE_PRAGMA;
 pub use abi::{AbiParam, AbiSelector, AbiSignature, AbiType, abi_selector};
 pub use abi_json::contract_abi_json;
 pub use desugar::{
     BodyDesugarPlan, BoolNode, FrontendDesugarPlan, FrontendTransform, IndirectArgShape,
     frontend_desugar_plan,
 };
-pub(crate) use dispatch::module_manual_generic_abi_diagnostics;
 pub use dispatch::{
     DispatchConstructor, DispatchFallback, DispatchMethod, DispatchSurface,
     contract_dispatch_surface, contract_dispatch_surface_for_module,
     contract_needs_generated_dispatch, module_contract_diagnostics,
 };
+pub(crate) use dispatch::{dispatch_role_diagnostics, module_manual_generic_abi_diagnostics};

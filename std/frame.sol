@@ -28,10 +28,10 @@ import {
     leanSphincsProofLength
 } from std.eip8141;
 import * from std.delivery;
-import { MethodArgsSig, SigString } from std.dispatch;
 
 // The typed layer over the raw frame transaction instructions (EIP-8141).
 //
+// The standard contexts have EntryContext instances in this module.
 // For the standard entry types, the dispatcher supplies the context without
 // decoding it from calldata. It runs the caller, mode and shape checks for
 // Verify<s>, and the caller check for SelfCall. Outside callers cannot supply
@@ -743,66 +743,15 @@ type SelfPaid = Whole<Then<Proofs, Then<This<ExecPay>, Body>>>;
 type Sponsored = Whole<Then<Proofs, Then<This<Exec>, Then<Payer, Body>>>>;
 type SelfOrSponsored = Either<SelfPaid, Sponsored>;
 
-// --- Entry through the dispatcher ---
-//
-// A public method takes a context as its leading parameter. The dispatcher
-// makes the context (running the entry checks) when it decodes the arguments,
-// and the context takes no calldata, so the method's ABI signature is that of
-// its remaining parameters. The `entry-type` pragma tells the compiler that
-// these types are not ABI values.
-pragma entry-type Verify, SelfCall;
-
-impl<s> ABIAttribs<Verify<s>> {
-    function headSize(ty: Proxy<Verify<s>>) returns (word) {
-        return 0;
-    }
-    function isStatic(ty: Proxy<Verify<s>>) returns (bool) {
-        return true;
-    }
-}
-
-impl ABIAttribs<SelfCall> {
-    function headSize(ty: Proxy<SelfCall>) returns (word) {
-        return 0;
-    }
-    function isStatic(ty: Proxy<SelfCall>) returns (bool) {
-        return true;
-    }
-}
-
-impl<s, reader> ABIDecode<ABIDecoder<Verify<s>, reader>, Verify<s>> where s: Shape, reader: WordReader {
-    function decode(ptr: ABIDecoder<Verify<s>, reader>, currentHeadOffset: word) returns (Verify<s>) {
+impl<s> EntryContext<Verify<s>> where s: Shape {
+    function enter(p: Proxy<Verify<s>>) returns (Verify<s>) {
         return enterVerify(@s);
     }
 }
 
-impl<reader> ABIDecode<ABIDecoder<SelfCall, reader>, SelfCall> where reader: WordReader {
-    function decode(ptr: ABIDecoder<SelfCall, reader>, currentHeadOffset: word) returns (SelfCall) {
+impl EntryContext<SelfCall> {
+    function enter(p: Proxy<SelfCall>) returns (SelfCall) {
         return enterSelf();
-    }
-}
-
-impl<s> MethodArgsSig<Verify<s>> {
-    function argsSig(p: Proxy<Verify<s>>) returns (string) {
-        return "";
-    }
-}
-
-impl<s, rest> MethodArgsSig<(Verify<s>, rest)> where rest: SigString {
-    function argsSig(p: Proxy<(Verify<s>, rest)>) returns (string) {
-        return SigString.sigStr(@rest);
-    }
-}
-
-impl MethodArgsSig<SelfCall> {
-    function argsSig(p: Proxy<SelfCall>) returns (string) {
-        return "";
-    }
-}
-
-impl<rest> MethodArgsSig<(SelfCall, rest)> where rest: SigString {
-    function argsSig(p: Proxy<(SelfCall, rest)>) returns (string) {
-        return SigString.sigStr(@rest);
     }
 }
 

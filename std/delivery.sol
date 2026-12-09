@@ -1,6 +1,7 @@
 pragma solcore;
 
 import * from std;
+import { Deliver } from std.dispatch;
 import { approveExecution, approvePayment } from std.eip8141;
 import { stop, mstore, revert_ } from std.opcodes;
 
@@ -38,10 +39,8 @@ export {
 // approve; the dispatch library turns it into the instruction (see
 // `deliverGrant`), so handler code never names a scope word.
 //
-// Both types are entry types: a method that returns one is delivered by the
-// dispatch library (see `std.dispatch`), they are not ABI values, and neither
-// has a Generic representation, so no ABI fallback can apply to them.
-pragma entry-type Grant, Verdict;
+// The dispatch library delivers these results through their Deliver instances.
+// They have no ABI encoding or Generic representation.
 
 // The approvals a validation gives: (execution, payment).
 enum Grant {
@@ -243,4 +242,16 @@ function revertNotSelfCall() returns (()) {
 // VerdictFailed()
 function revertVerdictFailed() returns (()) {
     revertWithError(Error(0xc641ef0f));
+}
+
+impl<args> Deliver<Grant, args> where args: GrantContext {
+    function deliver(x: Grant, a: args) returns (()) {
+        deliverGrant(a, x);
+    }
+}
+
+impl<args> Deliver<Verdict, args> {
+    function deliver(x: Verdict, a: args) returns (()) {
+        deliverVerdict(x);
+    }
 }

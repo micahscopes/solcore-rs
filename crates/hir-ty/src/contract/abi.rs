@@ -9,59 +9,15 @@ use parser::parse_file_to_hir;
 use rustc_hash::FxHashSet;
 
 use crate::{
-    BuiltinTyCtor, Db, Ty, TyCtor, TyKind, UserTyCtor, UserTyCtorKind,
+    BuiltinTyCtor, Db, Ty, TyCtor, TyKind, UserTyCtor,
+    solver::{DispatchRole, dispatch_role_of_adt, ty_head_adt_def},
     support::{is_canonical_std_def_named, is_canonical_std_module_def_named},
 };
 
 type AbiAdtStack<'db> = Vec<Ty<'db>>;
 
-/// `pragma entry-type A, B;` declares that values of the listed types, defined
-/// in the module, enter or leave a contract method through the dispatch
-/// library's own instances. They are not ABI values: a method leaves them out
-/// of its ABI signature, inputs and outputs, and they have no derived `Generic`.
-pub(crate) const ENTRY_TYPE_PRAGMA: &str = "entry-type";
-
-/// Type names declared by `pragma entry-type` in `module`.
-#[salsa::tracked(returns(ref))]
-pub(crate) fn entry_type_names<'db>(db: &'db dyn Db, module: Module<'db>) -> Vec<String> {
-    let mut names = Vec::new();
-    for item in module.items(db) {
-        let Item::Pragma(pragma) = item else {
-            continue;
-        };
-        if (*pragma.name(db).atom()).text(db) != ENTRY_TYPE_PRAGMA {
-            continue;
-        }
-        names.extend(
-            pragma
-                .items(db)
-                .iter()
-                .map(|item| (*item.atom()).text(db).to_owned()),
-        );
-    }
-    names.sort_unstable();
-    names.dedup();
-    names
-}
-
-/// Whether the head of `ty` is a user type that the module defining it lists in
-/// an `entry-type` pragma.
-pub(crate) fn is_entry_type<'db>(db: &'db dyn Db, ty: Ty<'db>) -> bool {
-    let TyKind::Named {
-        ctor: TyCtor::User(user),
-        ..
-    } = ty.kind(db)
-    else {
-        return false;
-    };
-    if user.kind != UserTyCtorKind::Adt {
-        return false;
-    }
-    let Some(name) = user.def.name(db) else {
-        return false;
-    };
-    let module = parse_file_to_hir(db, user.def.file(db)).module(db);
-    entry_type_names(db, module).contains(&name)
+pub(super) fn dispatch_role<'db>(db: &'db dyn Db, ty: Ty<'db>) -> DispatchRole {
+    ty_head_adt_def(db, ty).map_or_else(DispatchRole::default, |def| dispatch_role_of_adt(db, def))
 }
 
 /// Consumer-visible evidence relevant to compiler-owned ADT ABI lowering.
@@ -750,7 +706,7 @@ fn compiler_owned_generic_sig_string<'db>(
     }
     let module = parse_file_to_hir(db, user.def.file(db)).module(db);
     if abi_evidence.has_manual_generic(user.def)
-        || generic_derivation_is_excluded(db, module, &name)
+        || generic_derivation_is_excluded(db, module, user.def, &name)
         || has_local_manual_generic_instance(db, module, user.def)
     {
         return Err(format!(
@@ -1048,7 +1004,7 @@ fn user_adt_product_fields<'db>(
         .def
         .name(db)
         .unwrap_or_else(|| "<anonymous ADT>".to_owned());
-    if generic_derivation_is_excluded(db, module, &name) {
+    if generic_derivation_is_excluded(db, module, user.def, &name) {
         return Err(format!(
             "{name} (manual or excluded Generic representations are not canonical ABI layouts)"
         ));
@@ -1108,18 +1064,24 @@ fn user_adt_product_fields<'db>(
     Ok(fields)
 }
 
-fn generic_derivation_is_excluded(db: &dyn Db, module: Module<'_>, adt_name: &str) -> bool {
+fn generic_derivation_is_excluded<'db>(
+    db: &'db dyn Db,
+    module: Module<'db>,
+    def: DefId<'db>,
+    adt_name: &str,
+) -> bool {
+    if dispatch_role_of_adt(db, def).is_present() {
+        return true;
+    }
     module.items(db).iter().any(|item| {
         let Item::Pragma(pragma) = item else {
             return false;
         };
-        matches!(
-            (*pragma.name(db).atom()).text(db),
-            "no-generic-instance-for" | ENTRY_TYPE_PRAGMA
-        ) && pragma
-            .items(db)
-            .iter()
-            .any(|item| (*item.atom()).text(db) == adt_name)
+        (*pragma.name(db).atom()).text(db) == "no-generic-instance-for"
+            && pragma
+                .items(db)
+                .iter()
+                .any(|item| (*item.atom()).text(db) == adt_name)
     })
 }
 

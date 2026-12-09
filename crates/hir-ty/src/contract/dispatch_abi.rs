@@ -98,7 +98,7 @@ fn sort_abi_roots<'db>(db: &'db dyn Db, args: Ty<'db>, roots: &mut [(AbiEvidence
             unreachable!("ABI roots are canonical class predicates")
         };
         let order = match AbiClass::from_def(db, *class).expect("canonical ABI root") {
-            AbiClass::SigString | AbiClass::TypeString => 0,
+            AbiClass::MethodArgsSig | AbiClass::SigString | AbiClass::TypeString => 0,
             AbiClass::Attribs | AbiClass::ElementAttribs => 1,
             AbiClass::Encode => 2,
             AbiClass::Decode => 3,
@@ -215,23 +215,6 @@ fn abi_roots<'db>(
             else {
                 return None;
             };
-            // `MethodArgsSig` (std.dispatch) is the argument signature of a
-            // method without the parameters that the entry code supplies. For
-            // the arguments that remain it delegates to `SigString`, so its
-            // ABI obligation is the `SigString` one.
-            let (class, pred) = if is_method_args_sig(db, *class) {
-                let sig_string = classes.get(&AbiClass::SigString)?;
-                (
-                    sig_string,
-                    Pred::in_class(db, ClassId::User(*sig_string), *main, Vec::new()),
-                )
-            } else {
-                (class, pred)
-            };
-            let main = match pred.kind(db) {
-                PredKind::InClass { main, .. } => main,
-                _ => return None,
-            };
             let kind = AbiClass::from_def(db, *class)?;
             // An absent generated name has no signature obligation. Other roots
             // remain inspectable even when preparation could not build the name.
@@ -243,9 +226,4 @@ fn abi_roots<'db>(
             Some((kind.evidence_role()?, pred))
         })
         .collect()
-}
-
-/// Whether `class` is `MethodArgsSig` of the standard dispatch module.
-pub(super) fn is_method_args_sig(db: &dyn Db, class: DefId<'_>) -> bool {
-    class.name(db).as_deref() == Some("MethodArgsSig") && StdAbiModule::Dispatch.contains(db, class)
 }

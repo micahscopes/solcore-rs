@@ -2,7 +2,7 @@ pragma solcore;
 
 import * from std;
 import { callvalue, calldatasize, calldataload, shr, return_ } from std.opcodes;
-import { Grant, GrantContext, Verdict, deliverGrant, deliverVerdict } from std.delivery;
+// Delivery instances are defined beside their result types.
 import * from std.Generic;
 
 export {
@@ -184,7 +184,7 @@ impl<name, f, args, rets, payability> SigString<Method<name, payability, args, r
 }
 
 // The ABI signature of a method's argument product, without the parameters
-// that the entry code supplies (types declared with `pragma entry-type`).
+// that the entry code supplies through EntryContext.
 trait MethodArgsSig<args> {
     function argsSig(p: Proxy<args>) returns (string);
 }
@@ -242,32 +242,32 @@ default impl<name, args, rets, fn> ExecMethod<Method<name, Payable, args, rets, 
     }
 }
 
-// A method returning a Grant: its arguments carry the requested scope
-// (GrantContext), and the Grant leaves the frame by APPROVE or a Rejected
-// revert.
-impl<name, args, fn> ExecMethod<Method<name, NonPayable, args, Grant, fn>> where fn: invokable<args, Grant>, args: ABIAttribs, args: GrantContext, ABIDecoder<args, CalldataWordReader>: ABIDecode<args> {
-    function exec(m: Method<name, NonPayable, args, Grant, fn>) returns (()) {
-        match (m) {
-            case Method(pnm, ppayability, pargs, prets, fn) {
-                MethodLevelCallvalueCheck.checkCallvalue(@NonPayable);
-                let a: args = decode_calldata_args(pargs);
-                let g: Grant = fn(a);
-                deliverGrant(a, g);
-            }
-        }
+// Leading contexts take no part in the signature.
+default impl<c> MethodArgsSig<c> where c: EntryContext {
+    function argsSig(p: Proxy<c>) returns (string) {
+        return "";
     }
 }
 
-// A method returning a Verdict: STOP when it holds, revert VerdictFailed()
-// otherwise.
-impl<name, args, fn> ExecMethod<Method<name, NonPayable, args, Verdict, fn>> where fn: invokable<args, Verdict>, args: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args> {
-    function exec(m: Method<name, NonPayable, args, Verdict, fn>) returns (()) {
+default impl<c, rest> MethodArgsSig<(c, rest)> where c: EntryContext, rest: MethodArgsSig {
+    function argsSig(p: Proxy<(c, rest)>) returns (string) {
+        return MethodArgsSig.argsSig(@rest);
+    }
+}
+
+// Dispatch hands a delivered result and the method arguments to deliver.
+trait Deliver<r, args> {
+    function deliver(x: r, a: args) returns (());
+}
+
+default impl<name, args, rets, fn> ExecMethod<Method<name, NonPayable, args, rets, fn>> where fn: invokable<args, rets>, args: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: Deliver<args> {
+    function exec(m: Method<name, NonPayable, args, rets, fn>) returns (()) {
         match (m) {
             case Method(pnm, ppayability, pargs, prets, fn) {
                 MethodLevelCallvalueCheck.checkCallvalue(@NonPayable);
                 let a: args = decode_calldata_args(pargs);
-                let v: Verdict = fn(a);
-                deliverVerdict(v);
+                let r: rets = fn(a);
+                Deliver.deliver(r, a);
             }
         }
     }
@@ -424,3 +424,5 @@ function fallback_default_implementation() returns (()) {
     let NoSelectorMatchedWithoutFallback = Error(0x4924aef0);
     revertWithError(NoSelectorMatchedWithoutFallback);
 }
+
+export { Deliver };

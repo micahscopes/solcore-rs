@@ -129,6 +129,7 @@ impl DiagnosticCode {
     pub const EMIT_NON_EXHAUSTIVE_MATCH: &'static str = "SC0302";
     pub const TYPECK_UNREACHABLE_MATCH_ARM: &'static str = "SC0303";
     pub const EMIT_EMPTY_MATCH: &'static str = "SC0303";
+    pub const TYPECK_DISPATCH_ROLE_INSTANCE: &'static str = "SC0305";
 
     pub const SPECIALIZE_FREE_TYPE_VARIABLE: &'static str = "SC0401";
     pub const SPECIALIZE_INSTANTIATION_FUEL_EXHAUSTED: &'static str = "SC0402";
@@ -398,6 +399,10 @@ impl DiagnosticCode {
             Self::TYPECK_UNREACHABLE_MATCH_ARM,
         ),
         DiagnosticCodeEntry::new("EMIT_EMPTY_MATCH", Self::EMIT_EMPTY_MATCH),
+        DiagnosticCodeEntry::new(
+            "TYPECK_DISPATCH_ROLE_INSTANCE",
+            Self::TYPECK_DISPATCH_ROLE_INSTANCE,
+        ),
         DiagnosticCodeEntry::new(
             "SPECIALIZE_FREE_TYPE_VARIABLE",
             Self::SPECIALIZE_FREE_TYPE_VARIABLE,

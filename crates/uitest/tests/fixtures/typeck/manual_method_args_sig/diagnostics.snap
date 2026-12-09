@@ -3,17 +3,13 @@ source: crates/test-utils/src/lib.rs
 expression: rendered
 input_file: crates/uitest/tests/fixtures/typeck/manual_method_args_sig/main.sol
 ---
-error[SC0231]: `MethodArgsSig` instance cannot be declared outside the standard library
-  --> /main/main.sol:12:1
+error[SC0231]: public function `f` ABI for contract `C` cannot use visible manual `MethodArgsSig` evidence
+  --> /main/main.sol:19:5
    |
-11 |
-12 | / impl MethodArgsSig<Point> {
-13 | |     function argsSig(p: Proxy<Point>) returns (string) {
-14 | |         return "address";
-15 | |     }
-16 | | }
-   | |_^ external ABI evidence must be compiler-owned and canonical
-17 |
+18 | contract C {
+19 |     function f(p: Point) public returns (uint256) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ external ABI evidence must be compiler-owned and canonical
+20 |         return 1;
    |
-   = note: impl `MethodArgsSig` can override canonical `SigString` behavior for the arguments of public methods
-   = help: remove the impl; method signatures are derived from the parameter types
+   = note: impl `MethodArgsSig` can override canonical `MethodArgsSig` behavior
+   = help: remove the visible manual ABI impl or keep this declaration out of the external ABI

@@ -164,27 +164,32 @@ fn frame_context_type_checking(fixture: Fixture<&str>) {
     dir: "$CARGO_MANIFEST_DIR/tests/fixtures/entry_type/declaration",
     glob: "**/main.sol"
 )]
-fn entry_type_declarations(fixture: Fixture<&str>) {
+fn dispatch_role_declarations(fixture: Fixture<&str>) {
     let name = fixture_name(&fixture);
-    if name == "entry_types_get_no_derived_generic" {
-        fn conflicts(source: &str) -> usize {
-            diagnostics(source)
-                .iter()
-                .filter(|diagnostic| {
-                    diagnostic.code.as_deref()
-                        == Some(DiagnosticCode::TYPECK_GENERIC_DERIVE_CONFLICT)
-                        && diagnostic.message.contains("manual Generic impl")
-                })
-                .count()
-        }
-        assert_eq!(conflicts(fixture.content()), 0);
-        let without_pragma = fixture.content().replace("pragma entry-type Ctx;\n", "");
-        assert_eq!(conflicts(&without_pragma), 1);
+    if name == "dispatch_role_types_get_no_derived_generic" {
+        let (db, key) = db_with_std(fixture.content());
+        let diagnostics = diagnostics_for_module(&db, &key);
+        let [diagnostic] = diagnostics.as_slice() else {
+            panic!("{diagnostics:#?}");
+        };
+        assert_eq!(diagnostic.code.as_deref(), Some("SC0231"));
+        assert_eq!(
+            diagnostic.message,
+            "`Generic` instance for `Ctx` cannot be declared, because dispatch supplies `Ctx`"
+        );
+
+        let (control, _) = fixture.content().split_once("impl EntryContext").unwrap();
+        let (db, key) = db_with_std(control);
+        let diagnostics = diagnostics_for_module(&db, &key);
+        assert!(diagnostics.iter().any(|diagnostic| {
+            diagnostic.code.as_deref() == Some(DiagnosticCode::TYPECK_GENERIC_DERIVE_CONFLICT)
+                && diagnostic.message.contains("manual Generic impl")
+        }));
         return;
     }
 
-    let db = TestDb::default();
-    let module = parse_module(&db, fixture.content());
+    let (db, key) = db_with_std(fixture.content());
+    let module = parse_file_to_hir(&db, db.module_files[&key]).module(&db);
     let surface = contract_dispatch_surface(&db, module, contract_named(&db, module, "Entry"));
     let method = &surface.methods[0];
     if name == "after_an_abi_parameter_is_refused" {
@@ -238,19 +243,36 @@ fn entry_type_declarations(fixture: Fixture<&str>) {
     dir: "$CARGO_MANIFEST_DIR/tests/fixtures/entry_type/user_module",
     glob: "**/main.sol"
 )]
-fn entry_types_in_user_modules(fixture: Fixture<&str>) {
+fn dispatch_roles_in_user_modules(fixture: Fixture<&str>) {
     let name = fixture_name(&fixture);
     let (signature, inputs, output_count) = match name {
-        "user_module_hides_a_parameter" | "naming_a_missing_type_is_ignored" => {
-            ("f(uint256)", &["x"][..], 1)
-        }
-        "user_module_result_has_no_outputs" => ("g()", &[][..], 0),
-        "user_module_grant_context" => ("validate()", &[][..], 0),
+        "entry_context_with_abi_evidence_is_refused"
+        | "removed_entry_type_pragma_has_no_meaning" => ("f(uint256)", &["x"][..], 1),
+        "deliver_type_with_abi_evidence_is_refused" => ("g()", &[][..], 0),
+        "user_entry_type_with_grant_context" => ("validate()", &[][..], 0),
         _ => panic!("missing expectation for {name}"),
     };
-    if name != "naming_a_missing_type_is_ignored" {
-        let diagnostics = frame_diagnostics(fixture.content());
-        assert!(diagnostics.is_empty(), "{name}: {diagnostics:?}");
+    let (classes, ty, action): (&[&str], _, _) = match name {
+        "entry_context_with_abi_evidence_is_refused" => (
+            &["ABIAttribs", "ABIDecode", "SigString"],
+            "Hidden",
+            "supplies",
+        ),
+        "deliver_type_with_abi_evidence_is_refused" => {
+            (&["ABIAttribs", "ABIEncode", "SigString"], "Out", "delivers")
+        }
+        _ => (&[], "", ""),
+    };
+    let diagnostics = frame_diagnostics(fixture.content());
+    assert_eq!(diagnostics.len(), classes.len(), "{name}: {diagnostics:#?}");
+    for (diagnostic, class) in diagnostics.iter().zip(classes) {
+        assert_eq!(diagnostic.code.as_deref(), Some("SC0231"));
+        assert_eq!(
+            diagnostic.message,
+            format!(
+                "`{class}` instance for `{ty}` cannot be declared, because dispatch {action} `{ty}`"
+            )
+        );
     }
 
     let (db, key) = db_with_std(fixture.content());
@@ -274,4 +296,94 @@ fn entry_types_in_user_modules(fixture: Fixture<&str>) {
         inputs
     );
     assert_eq!(method.outputs.len(), output_count);
+}
+
+#[test]
+fn entry_context_instance_elsewhere_is_refused() {
+    let (mut db, key) = db_with_std(
+        r#"pragma solcore;
+import * from std;
+import { Ctx } from lib;
+
+impl EntryContext<Ctx> {
+    function enter(p: Proxy<Ctx>) returns (Ctx) {
+        return Ctx;
+    }
+}
+"#,
+    );
+    insert_module_source(
+        &mut db,
+        ModuleKey {
+            library: LibraryId::Main,
+            logical_path: vec!["lib".to_owned()],
+        },
+        "/main/lib.sol",
+        "pragma solcore; export { Ctx(*) }; enum Ctx { Ctx }",
+    );
+    let diagnostics = diagnostics_for_module(&db, &key);
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.code.as_deref() == Some(DiagnosticCode::TYPECK_DISPATCH_ROLE_INSTANCE)
+                && diagnostic.message
+                    == "`EntryContext` instance must be for a data type declared in this module"
+        }),
+        "{diagnostics:#?}"
+    );
+}
+
+#[test]
+fn entry_context_for_a_tuple_is_refused() {
+    let diagnostics = frame_diagnostics(
+        r#"pragma solcore;
+import * from std;
+
+enum Ctx { Ctx }
+
+impl EntryContext<(Ctx, uint256)> {
+    function enter(p: Proxy<(Ctx, uint256)>) returns ((Ctx, uint256)) {
+        return (Ctx, uint256(0));
+    }
+}
+"#,
+    );
+    let [diagnostic] = diagnostics.as_slice() else {
+        panic!("{diagnostics:#?}");
+    };
+    assert_eq!(
+        diagnostic.code.as_deref(),
+        Some(DiagnosticCode::TYPECK_DISPATCH_ROLE_INSTANCE)
+    );
+    assert_eq!(
+        diagnostic.message,
+        "`EntryContext` instance must be for a data type declared in this module"
+    );
+}
+
+#[test]
+fn two_leading_contexts_with_a_verdict_are_accepted() {
+    let source = r#"pragma solcore;
+import * from std;
+import * from std.dispatch;
+import * from std.delivery;
+import * from std.frame;
+
+contract C {
+    function check(s: SelfCall, v: Verify<SelfPaid>) public returns (Verdict) {
+        return holds(true);
+    }
+}
+"#;
+    let (db, key) = db_with_std(source);
+    let diagnostics = diagnostics_for_module(&db, &key);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    let module = parse_file_to_hir(&db, db.module_files[&key]).module(&db);
+    let surface = contract_dispatch_surface(&db, module, contract_named(&db, module, "C"));
+    assert!(surface.diagnostics.is_empty(), "{:?}", surface.diagnostics);
+    let [method] = surface.methods.as_slice() else {
+        panic!("{:?}", surface.methods);
+    };
+    assert_eq!(method.signature, "check()");
+    assert!(method.inputs.is_empty());
+    assert!(method.outputs.is_empty());
 }

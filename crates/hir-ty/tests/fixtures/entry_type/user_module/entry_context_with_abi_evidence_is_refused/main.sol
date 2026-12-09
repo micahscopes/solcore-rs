@@ -3,10 +3,14 @@ pragma solcore;
 import * from std;
 import * from std.dispatch;
 
-pragma entry-type Hidden;
-
 enum Hidden {
     Hidden(word)
+}
+
+impl EntryContext<Hidden> {
+    function enter(p: Proxy<Hidden>) returns (Hidden) {
+        return Hidden(0);
+    }
 }
 
 impl ABIAttribs<Hidden> {

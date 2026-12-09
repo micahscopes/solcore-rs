@@ -1,13 +1,18 @@
 pragma solcore;
+pragma no-coverage-condition Deliver;
 
 import * from std;
 import * from std.dispatch;
 import { mstore } from std.opcodes;
 
-pragma entry-type Out;
-
 enum Out {
     Out(word)
+}
+
+impl<args> Deliver<Out, args> {
+    function deliver(x: Out, a: args) returns (()) {
+        return;
+    }
 }
 
 impl ABIAttribs<Out> {
