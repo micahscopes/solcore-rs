@@ -29,6 +29,17 @@ fn cli_prints_help_and_version() {
     assert!(stdout.contains("-o, --output-dir DIR"), "{stdout}");
     assert!(stdout.contains("--abi"), "{stdout}");
     assert!(stdout.contains("--emit-sonatina[=FILE]"), "{stdout}");
+    let evm_help: Vec<_> = stdout
+        .lines()
+        .filter(|line| line.contains("--evm-version"))
+        .collect();
+    assert_eq!(evm_help.len(), 1, "{stdout}");
+    assert!(evm_help[0].contains("bogota[+EIP|-EIP]"), "{stdout}");
+    assert!(evm_help[0].contains("default: osaka"), "{stdout}");
+    assert!(
+        !stdout.contains("--eip") && !stdout.contains("--no-eip"),
+        "{stdout}"
+    );
     assert!(
         stdout
             .lines()
@@ -884,6 +895,134 @@ fn cli_selects_the_evm_version_of_sonatina_output() {
         );
     }
 
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cli_selects_evm_proposals_for_both_backends() {
+    let dir = temp_dir("evm-proposals");
+    fs::create_dir_all(&dir).expect("create temp dir");
+    let input = dir.join("main.sol");
+    let write_source = |body: &str| {
+        fs::write(
+            &input,
+            format!(
+                "pragma solcore;\ncontract C {{\n  function main() returns (word) {{\n    let result: word;\n    assembly {{ {body} }}\n    return result;\n  }}\n}}\n"
+            ),
+        )
+        .expect("write source");
+    };
+    for (backend, trace, copy, delegate, adopt, frames) in [
+        (
+            "--emit-yul",
+            "verbatim_2i_1o(hex\"b6\", 7, 9)",
+            "verbatim_4i_0o(hex\"b7\", 1, 2, 3, 4)",
+            "verbatim_1i_1o(hex\"a7\", 119)",
+            "verbatim_1i_1o(hex\"a7\", 119)",
+            "verbatim_1i_1o(hex\"b0\", 8)",
+        ),
+        (
+            "--emit-sonatina",
+            "evm_tx_trace 7.i256 9.i256",
+            "evm_event_data_copy 1.i256 2.i256 3.i256 4.i256",
+            "evm_set_self_delegate 119.i256",
+            "evm_set_code_from 119.i256",
+            "evm_tx_param 8.i256",
+        ),
+    ] {
+        let emit = |target: &str| {
+            Command::new(env!("CARGO_BIN_EXE_solcore-driver"))
+                .arg(backend)
+                .arg("--diagnostic-format=short")
+                .args(["--evm-version", target])
+                .arg(&input)
+                .output()
+                .expect("run compiler")
+        };
+        let accept = |target, expected: &[&str]| {
+            let output = emit(target);
+            assert!(output.status.success(), "{backend} {target}: {output:?}");
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            for text in expected {
+                assert!(stdout.contains(text), "{backend} {target}: {stdout}");
+            }
+        };
+        let refuse = |target, status, expected: &str| {
+            let output = emit(target);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert_eq!(
+                output.status.code(),
+                Some(status),
+                "{backend} {target}: {stderr}"
+            );
+            assert!(output.stdout.is_empty(), "{backend} {target}: {output:?}");
+            assert!(stderr.contains(expected), "{backend} {target}: {stderr}");
+            if status == 1 {
+                assert!(stderr.contains("main.sol:5:"), "{stderr}");
+            }
+        };
+
+        write_source("result := txtrace(7, 9) eventdatacopy(1, 2, 3, 4)");
+        accept("bogota+7906", &[trace, copy]);
+        accept("bogota+7906+8250", &[trace, copy]);
+        refuse(
+            "bogota",
+            1,
+            "error[SC0451]: builtin txtrace requires EIP-7906; use --evm-version bogota+7906",
+        );
+        refuse(
+            "amsterdam",
+            1,
+            "error[SC0450]: builtin txtrace requires bogota",
+        );
+        refuse(
+            "amsterdam+7906",
+            2,
+            "error[SC0453]: proposal suffixes require bogota",
+        );
+        refuse("bogota+1234", 2, "error[SC0453]: unknown EIP-1234");
+        refuse("bogota-7906", 2, "error[SC0453]: EIP-7906 is already off");
+        refuse("bogota+", 2, "error[SC0453]: expected an EIP number");
+
+        write_source("eventdatacopy(1, 2, 3, 4)");
+        refuse(
+            "bogota+7906-7906",
+            1,
+            "error[SC0451]: builtin eventdatacopy requires EIP-7906",
+        );
+
+        write_source("result := setselfdelegate(119)");
+        accept("bogota", &[delegate]);
+        refuse(
+            "bogota-7851+8298",
+            1,
+            "error[SC0451]: builtin setselfdelegate requires EIP-7851; use --evm-version bogota",
+        );
+
+        write_source("result := txparam(8)");
+        accept("bogota", &[frames]);
+        refuse(
+            "bogota-8141-7851",
+            1,
+            "error[SC0451]: builtin txparam requires EIP-8141",
+        );
+
+        write_source("result := setcodefrom(119)");
+        refuse(
+            "bogota",
+            1,
+            "error[SC0451]: builtin setcodefrom requires EIP-8298; use --evm-version bogota-7851+8298",
+        );
+        refuse(
+            "bogota+8298",
+            2,
+            "error[SC0452]: EIP-8298 and EIP-7851 both define opcode 0xa7; write bogota-7851+8298",
+        );
+        accept("bogota-7851+8298", &[adopt]);
+
+        write_source("pop(txtrace(7, 9)) result := setcodefrom(119)");
+        accept("bogota+8298-7851+7906", &[trace, adopt]);
+    }
     let _ = fs::remove_dir_all(&dir);
 }
 

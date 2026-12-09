@@ -4,8 +4,8 @@ use std::{
     fmt,
 };
 
-use hir::Db as HirDb;
-use sonatina_triple::EvmVersion;
+use hir::{Db as HirDb, diag::Diagnostic};
+use hull::evm::EvmTarget;
 
 mod asm;
 mod location;
@@ -20,32 +20,36 @@ pub use lower::{
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TranslationError {
-    message: String,
-}
+pub struct TranslationError(Box<Diagnostic>);
 
 impl TranslationError {
     fn new(message: impl Into<String>) -> Self {
-        Self {
-            message: message.into(),
-        }
+        Self(Box::new(Diagnostic::error(message)))
+    }
+
+    fn from_diagnostic(diagnostic: Diagnostic) -> Self {
+        Self(Box::new(diagnostic))
     }
 
     pub fn message(&self) -> &str {
-        &self.message
+        &self.0.message
+    }
+
+    pub fn into_diagnostic(self) -> Diagnostic {
+        *self.0
     }
 }
 
 impl fmt::Display for TranslationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.message)
+        f.write_str(self.message())
     }
 }
 
 impl Error for TranslationError {}
 
 struct Translator<'db> {
-    evm_version: EvmVersion,
+    target: EvmTarget,
     db: &'db dyn HirDb,
     counter: usize,
     name_counter: usize,
@@ -55,10 +59,10 @@ struct Translator<'db> {
 }
 
 impl<'db> Translator<'db> {
-    fn new(db: &'db dyn HirDb, evm_version: EvmVersion) -> Self {
+    fn new(db: &'db dyn HirDb, target: EvmTarget) -> Self {
         Self {
             db,
-            evm_version,
+            target,
             counter: 0,
             name_counter: 0,
             used_yul_names: BTreeSet::new(),

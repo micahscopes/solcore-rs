@@ -4,6 +4,8 @@ use std::{
     path::PathBuf,
 };
 
+use hull::evm::{EvmTarget, EvmVersion, TargetError};
+
 const DEFAULT_DIAGNOSTIC_WIDTH: usize = 100;
 
 pub(crate) enum ParsedArgs {
@@ -45,8 +47,8 @@ pub(crate) struct Args {
     pub(crate) emit_yul: Option<EmitTarget>,
     /// Optional Sonatina IR output target.
     pub(crate) emit_sonatina: Option<EmitTarget>,
-    /// EVM version targeted by backend output.
-    pub(crate) evm_version: sonatina::EvmVersion,
+    /// Fork and proposals targeted by backend output.
+    pub(crate) evm_target: EvmTarget,
     /// Optional top-level Yul object selection for strict-assembly output.
     pub(crate) emit_yul_object: Option<String>,
     /// Resource limits used by monomorphization and partial evaluation.
@@ -115,7 +117,7 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
     let mut emit_hull = None;
     let mut emit_yul = None;
     let mut emit_sonatina = None;
-    let mut evm_version = sonatina::EvmVersion::Osaka;
+    let mut evm_target = EvmTarget::from(EvmVersion::Osaka);
     let mut emit_yul_object = None;
     let mut specialize_options = specialize::SpecializeOptions::default();
     let mut iter = args.into_iter();
@@ -250,9 +252,10 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
                 emit_sonatina = Some(EmitTarget::Stdout);
             }
             Some("--evm-version") => {
-                let value =
-                    next_string_option_value(&mut iter, "--evm-version", "osaka|amsterdam|bogota")?;
-                evm_version = parse_evm_version(&value)?;
+                let value = next_string_option_value(&mut iter, "--evm-version", "VERSION")?;
+                evm_target = value
+                    .parse()
+                    .map_err(|error: TargetError| error.to_string())?;
             }
             Some("--emit-yul-object") => {
                 let value = next_string_option_value(&mut iter, "--emit-yul-object", "NAME")?;
@@ -281,7 +284,9 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
                 external_roots.push(parse_external_root(value)?);
             }
             Some(arg) if arg.starts_with("--evm-version=") => {
-                evm_version = parse_evm_version(&arg["--evm-version=".len()..])?;
+                evm_target = arg["--evm-version=".len()..]
+                    .parse()
+                    .map_err(|error: TargetError| error.to_string())?;
             }
             Some(arg) if arg.starts_with("--emit-yul-object=") => {
                 let value = &arg["--emit-yul-object=".len()..];
@@ -427,7 +432,7 @@ pub(crate) fn parse_args(args: Vec<OsString>) -> Result<ParsedArgs, String> {
         emit_hull,
         emit_yul,
         emit_sonatina,
-        evm_version,
+        evm_target,
         emit_yul_object,
         specialize_options,
     })))
@@ -587,17 +592,6 @@ fn parse_positive_limit(option: &str, value: &str) -> Result<usize, String> {
     Ok(limit)
 }
 
-fn parse_evm_version(value: &str) -> Result<sonatina::EvmVersion, String> {
-    match value {
-        "osaka" => Ok(sonatina::EvmVersion::Osaka),
-        "amsterdam" => Ok(sonatina::EvmVersion::Amsterdam),
-        "bogota" => Ok(sonatina::EvmVersion::Bogota),
-        _ => Err(format!(
-            "--evm-version must be one of osaka, amsterdam, or bogota, got `{value}`"
-        )),
-    }
-}
-
 fn parse_diagnostic_format(value: &str) -> Result<DiagnosticFormat, String> {
     match value {
         "human" => Ok(DiagnosticFormat::Human),
@@ -655,8 +649,7 @@ Options:
   --emit-hull[=FILE]                 Emit Hull to stdout or FILE
   --emit-yul[=FILE]                  Emit Yul strict assembly to stdout or FILE
   --emit-sonatina[=FILE]             Emit Sonatina IR to stdout or FILE
-  --evm-version osaka|amsterdam|bogota
-                                      Target EVM version of backend output (default: osaka)
+  --evm-version osaka|amsterdam|bogota[+EIP|-EIP]...  Select the EVM fork and proposals (default: osaka)
   --emit-yul-object NAME             Select one top-level Yul object for --emit-yul
   --pe-fuel N                        Set partial-evaluation total work fuel (default: 8192)
   --pe-depth N                       Set specialization/evaluator depth (default: 128)

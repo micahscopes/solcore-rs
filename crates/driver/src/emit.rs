@@ -108,19 +108,28 @@ pub(crate) fn maybe_emit_backend_outputs(
             db,
             &program,
             args.emit_yul_object.as_deref(),
-            args.evm_version,
+            args.evm_target,
         )
-        .map_err(|err| BackendFailure::Message(format!("Yul translation failed:\n  {err}")))?;
+        .map_err(|err| translation_failure("Yul", err.into_diagnostic()))?;
         write_emit_output(target, args.output_dir.as_deref(), &yul)?;
     }
     if let Some(target) = &args.emit_sonatina {
-        let sonatina =
-            sonatina::render_hull_program_for(db, &program, args.evm_version).map_err(|err| {
-                BackendFailure::Message(format!("Sonatina translation failed:\n  {err}"))
-            })?;
+        let sonatina = sonatina::render_hull_program_for(db, &program, args.evm_target)
+            .map_err(|err| translation_failure("Sonatina", err.into_diagnostic()))?;
         write_emit_output(target, args.output_dir.as_deref(), &sonatina)?;
     }
     Ok(diagnostics)
+}
+
+fn translation_failure(backend: &str, diagnostic: Diagnostic) -> BackendFailure {
+    if diagnostic.code.is_some() {
+        BackendFailure::Diagnostics(vec![diagnostic])
+    } else {
+        BackendFailure::Message(format!(
+            "{backend} translation failed:\n  {}",
+            diagnostic.message
+        ))
+    }
 }
 
 fn write_emit_output(

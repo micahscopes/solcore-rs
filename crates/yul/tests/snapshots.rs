@@ -20,6 +20,7 @@ use hull::{
     ExprKind as HullExprKind, Function as HullFunction, Object as HullObject, Pat as HullPat,
     PatKind as HullPatKind, Program as HullProgram, Stmt as HullStmt, StmtKind as HullStmtKind,
     Ty as HullTy,
+    evm::{EvmTarget, EvmVersion},
 };
 use nameres::{
     LibraryId, ModuleFileSnapshot, ModuleFsSnapshot, ModuleId, ModuleKey, ModuleTree,
@@ -1131,7 +1132,7 @@ contract C {
 
 #[test]
 fn frame_transaction_opcodes_are_emitted_through_verbatim() {
-    let yul = render_source(
+    let yul = render_source_for(
         "frame_validator",
         r#"
 pragma solcore;
@@ -1154,6 +1155,7 @@ contract FrameValidator {
   }
 }
 "#,
+        EvmVersion::Bogota.into(),
     );
 
     assert!(yul.contains("verbatim_1i_1o(hex\"b0\", "), "{yul}");
@@ -1164,7 +1166,7 @@ contract FrameValidator {
 
 #[test]
 fn every_verbatim_opcode_keeps_its_argument_order() {
-    let yul = render_source(
+    let yul = render_source_for(
         "verbatim_opcodes",
         r#"
 pragma solcore;
@@ -1187,6 +1189,7 @@ contract C {
   }
 }
 "#,
+        "bogota-7851+8298".parse().unwrap(),
     );
 
     for expected in [
@@ -1204,7 +1207,7 @@ contract C {
 
 #[test]
 fn user_function_named_approve_coexists_with_the_approve_builtin() {
-    let yul = render_source(
+    let yul = render_source_for(
         "approve_coexists",
         r#"
 pragma solcore;
@@ -1226,6 +1229,7 @@ contract Token {
   }
 }
 "#,
+        EvmVersion::Bogota.into(),
     );
 
     assert!(yul.contains("verbatim_3i_0o(hex\"aa\", 0, 0, 3)"), "{yul}");
@@ -1234,7 +1238,7 @@ contract Token {
 
 #[test]
 fn transaction_trace_opcodes_keep_their_argument_order_in_verbatim() {
-    let yul = render_source(
+    let yul = render_source_for(
         "verbatim_transaction_trace",
         r#"
 pragma solcore;
@@ -1249,6 +1253,7 @@ contract C {
   }
 }
 "#,
+        "bogota+7906".parse().unwrap(),
     );
 
     // The first argument is the top of the stack: `param` of TXTRACE and `index`
@@ -1263,7 +1268,7 @@ contract C {
 
 #[test]
 fn transaction_trace_wrappers_are_emitted_through_verbatim() {
-    let yul = render_source(
+    let yul = render_source_for(
         "transaction_trace_wrappers",
         r#"
 pragma solcore;
@@ -1279,6 +1284,7 @@ contract Trace {
   }
 }
 "#,
+        "bogota+7906".parse().unwrap(),
     );
 
     assert!(yul.contains("verbatim_2i_1o(hex\"b6\", "), "{yul}");
@@ -1288,8 +1294,12 @@ contract Trace {
 }
 
 fn render_source(name: &str, src: &str) -> String {
+    render_source_for(name, src, EvmVersion::Osaka.into())
+}
+
+fn render_source_for(name: &str, src: &str, target: EvmTarget) -> String {
     let (db, output) = specialize_src(name, src);
-    render_output(db, output)
+    render_output_with_object(db, output, None, target).expect("Yul translation")
 }
 
 fn render_fixture(path: &Path) -> String {
@@ -1298,7 +1308,7 @@ fn render_fixture(path: &Path) -> String {
 }
 
 fn render_output(db: &'static TestDb, output: SpecializeOutput<'static>) -> String {
-    render_output_with_object(db, output, None).expect("Yul translation")
+    render_output_with_object(db, output, None, EvmVersion::Osaka.into()).expect("Yul translation")
 }
 
 fn render_source_with_object(
@@ -1307,7 +1317,7 @@ fn render_source_with_object(
     object_name: Option<&str>,
 ) -> Result<String, String> {
     let (db, output) = specialize_src(name, src);
-    render_output_with_object(db, output, object_name)
+    render_output_with_object(db, output, object_name, EvmVersion::Osaka.into())
 }
 
 fn render_source_error(name: &str, src: &str) -> String {
@@ -1318,6 +1328,7 @@ fn render_output_with_object(
     db: &'static TestDb,
     output: SpecializeOutput<'static>,
     object_name: Option<&str>,
+    target: EvmTarget,
 ) -> Result<String, String> {
     assert_eq!(output.diagnostics, Vec::new(), "specialization diagnostics");
     let emitted = hull::emit_module(db, &output.module, hull::EmitOptions::default());
@@ -1327,7 +1338,7 @@ fn render_output_with_object(
         Vec::new(),
         "Hull check diagnostics"
     );
-    solcore_yul::render_hull_program_object(db, &emitted.program, object_name)
+    solcore_yul::render_hull_program_object_for(db, &emitted.program, object_name, target)
         .map_err(|err| err.message().to_owned())
 }
 
@@ -1710,7 +1721,6 @@ contract C {
     assert_eq!(output.diagnostics, Vec::new(), "specialization diagnostics");
     let emitted = hull::emit_module(db, &output.module, hull::EmitOptions::default());
     assert_eq!(emitted.diagnostics, Vec::new(), "Hull emission diagnostics");
-    use sonatina_triple::EvmVersion;
     for fork in [EvmVersion::Osaka, EvmVersion::Amsterdam, EvmVersion::Bogota] {
         let yul = solcore_yul::render_hull_program_object_for(db, &emitted.program, None, fork);
         if fork == EvmVersion::Bogota {

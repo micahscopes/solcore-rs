@@ -3,10 +3,11 @@ use std::collections::HashMap;
 use hir::{
     Db as HirDb,
     ast::function::{YulExpr, YulExprKind, YulLitKind, YulStmt, YulStmtKind},
+    span::Span,
 };
 use hull::{
     Con, Expr as HullExpr, ExprKind, Function as HullFunction, Object as HullObject, PatKind,
-    Program as HullProgram, Stmt as HullStmt, StmtKind, Ty as HullTy, TyKind,
+    Program as HullProgram, Stmt as HullStmt, StmtKind, Ty as HullTy, TyKind, evm::EvmTarget,
 };
 use smallvec::{SmallVec, smallvec};
 use sonatina_ir::{
@@ -55,9 +56,9 @@ use reachability::Reachability;
 pub(super) fn translate_hull_program<'db>(
     db: &'db dyn HirDb,
     program: &HullProgram<'db>,
-    evm_version: EvmVersion,
+    target: EvmTarget,
 ) -> Result<Module, TranslationError> {
-    Translator::new(db, evm_version).translate(program)
+    Translator::new(db, target).translate(program)
 }
 
 pub(super) fn translate_hull_program_returning_runtime_entry<'db>(
@@ -77,7 +78,7 @@ pub(super) fn translate_hull_program_returning_runtime_entry<'db>(
             object.name
         )));
     }
-    let mut translator = Translator::new(db, EvmVersion::Osaka);
+    let mut translator = Translator::new(db, EvmVersion::Osaka.into());
     translator
         .returning_entries
         .insert("object0.inner0.init".to_owned(), entry.to_owned());
@@ -130,6 +131,7 @@ struct Translator<'db> {
     db: &'db dyn HirDb,
     builder: ModuleBuilder,
     isa: Evm,
+    target: EvmTarget,
     types: HashMap<TyKey, Type>,
     type_names: HashMap<TyKey, String>,
     functions: HashMap<String, FuncRef>,
@@ -142,13 +144,14 @@ struct Translator<'db> {
 }
 
 impl<'db> Translator<'db> {
-    fn new(db: &'db dyn HirDb, evm_version: EvmVersion) -> Self {
-        let isa = evm_isa(evm_version);
+    fn new(db: &'db dyn HirDb, target: EvmTarget) -> Self {
+        let isa = evm_isa(target.fork());
         let builder = ModuleBuilder::new(ModuleCtx::new(&isa));
         Self {
             db,
             builder,
             isa,
+            target,
             types: HashMap::new(),
             type_names: HashMap::new(),
             functions: HashMap::new(),
@@ -764,7 +767,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                         .map(|arg| self.lower_expr(arg))
                         .collect::<Result<Vec<_>, _>>()?;
                     return Ok(matches!(
-                        self.lower_evm_builtin(callee.as_str(), &values)?,
+                        self.lower_evm_builtin(callee.as_str(), &values, expr.span)?,
                         BuiltinOutcome::Terminated
                     ));
                 }
@@ -929,7 +932,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                         Ok(self.fb.insert_inst(call, ret))
                     }
                 } else {
-                    self.lower_builtin_call(callee.as_str(), &values, &expr.ty)
+                    self.lower_builtin_call(callee.as_str(), &values, &expr.ty, expr.span)
                 }
             }
             ExprKind::If {
@@ -1444,12 +1447,13 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         name: &str,
         args: &[ValueId],
         result: &HullTy<'db>,
+        span: Span<'db>,
     ) -> Result<ValueId, TranslationError> {
         if is_primitive_name(name) {
             return self.lower_primitive_call(name, args, result);
         }
         let result_ty = self.module.lower_ty(result)?;
-        match self.lower_evm_builtin(name, args)? {
+        match self.lower_evm_builtin(name, args, span)? {
             BuiltinOutcome::Value(value) => self.coerce(value, result_ty),
             BuiltinOutcome::Unit => Ok(self.fb.make_zero_value(Type::Unit)),
             BuiltinOutcome::Terminated => Ok(self.fb.make_zero_value(Type::Unit)),
@@ -1905,7 +1909,7 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                         )))
                     };
                 }
-                match self.lower_evm_builtin(&name, &values)? {
+                match self.lower_evm_builtin(&name, &values, expr.span)? {
                     BuiltinOutcome::Value(value) => Ok(YulExprOutcome::Values(smallvec![
                         self.coerce(value, Type::I256)?
                     ])),
@@ -1947,7 +1951,12 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
         &mut self,
         name: &str,
         args: &[ValueId],
+        span: Span<'db>,
     ) -> Result<BuiltinOutcome, TranslationError> {
+        self.module
+            .target
+            .proposal_opcode(name)
+            .map_err(|error| TranslationError::from_diagnostic(error.at(self.module.db, span)))?;
         let arg = |index: usize| {
             args.get(index).copied().ok_or_else(|| {
                 TranslationError::new(format!("EVM builtin `{name}` is missing argument {index}"))
@@ -2424,8 +2433,6 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     .insert_inst_no_result(EvmSelfDestruct::new(self.module.inst_set(), arg(0)?));
                 BuiltinOutcome::Terminated
             }
-            // EIP-8141 and EIP-8298 (Bogota). Sonatina's EVM compile entry
-            // rejects these for older targets.
             "approve" => {
                 self.fb.insert_inst_no_result(EvmApprove::new(
                     self.module.inst_set(),

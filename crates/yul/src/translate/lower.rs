@@ -4,7 +4,7 @@ use hir::Db as HirDb;
 use hull::{
     Alt, CodeBlock as HullCodeBlock, Expr as HullExpr, ExprKind, Function as HullFunction,
     Object as HullObject, PatKind, Program as HullProgram, Stmt as HullStmt, StmtKind,
-    Ty as HullTy, TyKind,
+    Ty as HullTy, TyKind, evm::EvmTarget,
 };
 use sonatina_triple::EvmVersion;
 
@@ -16,7 +16,7 @@ use super::{
         is_word_type, load_loc, lower_in_k_loc, normalize_loc, pad_to_size, pair_locs,
         partition_allocs, size_of_loc, size_of_ty, zero_sized_type,
     },
-    names::{LoweredCallee, builtin_call, canonical_word_lit, lower_callee, yul_fun_name},
+    names::{LoweredCallee, canonical_word_lit, lower_callee, yul_fun_name},
     validate::render_strict_assembly_program,
 };
 use crate::ast::{Case, Code, Expr, Inner, Literal, Object, Program, Stmt};
@@ -25,7 +25,7 @@ pub fn translate_hull_program<'db>(
     db: &'db dyn HirDb,
     program: &HullProgram<'db>,
 ) -> Result<Program, TranslationError> {
-    let mut translator = Translator::new(db, EvmVersion::Osaka);
+    let mut translator = Translator::new(db, EvmVersion::Osaka.into());
     translator.translate_program(program)
 }
 
@@ -44,14 +44,15 @@ pub fn render_hull_program_object<'db>(
     render_hull_program_object_for(db, program, object_name, EvmVersion::Osaka)
 }
 
-/// Renders Yul for a particular EVM version.
+/// Renders Yul for a particular EVM target. Passing a fork version selects
+/// its default proposals.
 pub fn render_hull_program_object_for<'db>(
     db: &'db dyn HirDb,
     program: &HullProgram<'db>,
     object_name: Option<&str>,
-    evm_version: EvmVersion,
+    target: impl Into<EvmTarget>,
 ) -> Result<String, TranslationError> {
-    let program = Translator::new(db, evm_version).translate_program(program)?;
+    let program = Translator::new(db, target.into()).translate_program(program)?;
     render_strict_assembly_program(&program, object_name)
 }
 
@@ -427,7 +428,7 @@ impl<'db> Translator<'db> {
                 else {
                     unreachable!("identity handled above");
                 };
-                let call = builtin_call(name, yul_args, self.evm_version)?;
+                let call = self.builtin_call(name, yul_args, expr.span)?;
                 if size_of_loc(&result_loc) == 0 {
                     out.push(Stmt::Expr(call));
                 } else {

@@ -12,7 +12,7 @@ use hir::{
 };
 use hull::{
     Alt, Arg, CodeBlock, Con, Expr, ExprKind, Function, Object, Pat, PatKind, Program, Stmt,
-    StmtKind, Ty,
+    StmtKind, Ty, evm::EvmTarget,
 };
 use nameres::{Db as _, ModuleTree, module_id_from_key};
 use parser::parse_file_to_hir;
@@ -689,20 +689,7 @@ fn frame_transaction_validator_lowers_to_bogota_instructions() {
 
 #[test]
 fn frame_transaction_validator_compiles_for_bogota_only() {
-    fn runtime_bytes(module: Module) -> Result<Vec<u8>, String> {
-        let artifacts = EvmCompile::new(module)
-            .with_opt_level(OptLevel::O0)
-            .compile()
-            .map_err(|errors| format!("{errors:?}"))?;
-        Ok(artifacts
-            .into_iter()
-            .flat_map(|artifact| artifact.sections)
-            .filter(|(name, _)| name.0.as_str() == "runtime")
-            .flat_map(|(_, section)| section.bytes)
-            .collect())
-    }
-
-    let (bogota, bogota_ir) = lower_source_for(FRAME_VALIDATOR, EvmVersion::Bogota);
+    let (bogota, _) = lower_source_for(FRAME_VALIDATOR, EvmVersion::Bogota);
     let bytes = runtime_bytes(bogota).expect("bogota compiles the frame opcodes");
     for (opcode, name) in [(0xb0, "TXPARAM"), (0xb4, "HASCLAIM"), (0xaa, "APPROVE")] {
         assert!(
@@ -711,14 +698,10 @@ fn frame_transaction_validator_compiles_for_bogota_only() {
         );
     }
 
-    // The same module text for the osaka target is rejected by Sonatina.
-    let (osaka, osaka_ir) = lower_source_for(FRAME_VALIDATOR, EvmVersion::Osaka);
-    assert_eq!(
-        osaka_ir,
-        bogota_ir.replace("evm-ethereum-bogota", "evm-ethereum-osaka")
-    );
-    let error = runtime_bytes(osaka).expect_err("osaka cannot compile the frame opcodes");
-    assert!(error.contains("bogota"), "{error}");
+    let error = try_lower_source_target(FRAME_VALIDATOR, false, EvmVersion::Osaka)
+        .err()
+        .expect("Osaka cannot compile the frame opcodes");
+    assert!(error.message().contains("requires bogota"), "{error}");
 }
 
 const FRAME_ACCOUNT: &str = include_str!("fixtures/frame_tx/frame_account.sol");
@@ -827,7 +810,7 @@ fn runtime_bytes(module: Module) -> Result<Vec<u8>, String> {
 
 #[test]
 fn transaction_trace_builtins_lower_with_the_first_argument_as_the_first_operand() {
-    let (module, ir) = lower_source_for(TRANSACTION_TRACE, EvmVersion::Bogota);
+    let (module, ir) = lower_source_for(TRANSACTION_TRACE, trace_target());
 
     // `param` and `index` are the first operands, the top of the stack.
     assert!(ir.contains("evm_tx_trace 7.i256 9.i256"), "{ir}");
@@ -856,11 +839,20 @@ fn transaction_trace_builtins_lower_with_the_first_argument_as_the_first_operand
 }
 
 #[test]
-fn transaction_trace_builtins_compile_for_bogota_only() {
-    let (osaka, _) = lower_source_for(TRANSACTION_TRACE, EvmVersion::Osaka);
-    let error =
-        runtime_bytes(osaka).expect_err("osaka cannot compile the transaction trace opcodes");
-    assert!(error.contains("bogota"), "{error}");
+fn transaction_trace_builtins_require_bogota_and_an_explicit_proposal() {
+    for (fork, expected) in [
+        (EvmVersion::Osaka, "txtrace requires bogota"),
+        (EvmVersion::Bogota, "txtrace requires EIP-7906"),
+    ] {
+        let error = try_lower_source_target(TRANSACTION_TRACE, false, fork)
+            .err()
+            .expect("transaction trace opcodes need Bogota and EIP-7906");
+        assert!(error.message().contains(expected), "{error}");
+    }
+}
+
+fn trace_target() -> EvmTarget {
+    "bogota+7906".parse().unwrap()
 }
 
 #[test]
@@ -880,7 +872,7 @@ contract Trace {
   }
 }
 "#,
-        EvmVersion::Bogota,
+        trace_target(),
     );
 
     assert!(ir.contains("evm_tx_trace "), "{ir}");
@@ -1601,8 +1593,8 @@ fn lower_source(source: &str) -> (Module, String) {
     lower_source_inner(source, false)
 }
 
-fn lower_source_for(source: &str, evm_version: EvmVersion) -> (Module, String) {
-    lower_source_target(source, false, evm_version)
+fn lower_source_for(source: &str, target: impl Into<EvmTarget>) -> (Module, String) {
+    lower_source_target(source, false, target)
 }
 
 fn lower_source_with_file_url_imports(source: &str) -> (Module, String) {
@@ -1616,10 +1608,10 @@ fn lower_source_inner(source: &str, file_url_imports: bool) -> (Module, String) 
 fn lower_source_target(
     source: &str,
     file_url_imports: bool,
-    evm_version: EvmVersion,
+    target: impl Into<EvmTarget>,
 ) -> (Module, String) {
     let module =
-        try_lower_source_target(source, file_url_imports, evm_version).expect("Sonatina lowering");
+        try_lower_source_target(source, file_url_imports, target).expect("Sonatina lowering");
     assert_verified(&module);
     let ir = ModuleWriter::new(&module).dump_string();
     (module, ir)
@@ -1628,7 +1620,7 @@ fn lower_source_target(
 fn try_lower_source_target(
     source: &str,
     file_url_imports: bool,
-    evm_version: EvmVersion,
+    target: impl Into<EvmTarget>,
 ) -> Result<Module, TranslationError> {
     let db = Box::leak(Box::new(SourceTestDb::default()));
     let entry = load_main_source(db, source);
@@ -1674,7 +1666,7 @@ fn try_lower_source_target(
         "Hull check diagnostics"
     );
 
-    translate_hull_program_for(&*db, &emitted.program, evm_version)
+    translate_hull_program_for(&*db, &emitted.program, target)
 }
 
 fn assert_verified(module: &Module) {
@@ -2010,20 +2002,18 @@ const DEVNET_CONTRACTS: [(&str, &str); 3] = [
 #[test]
 fn setselfdelegate_lowers_and_requires_bogota() {
     let (_, source) = DEVNET_CONTRACTS[1];
-    for fork in [EvmVersion::Osaka, EvmVersion::Amsterdam, EvmVersion::Bogota] {
-        let (module, ir) = lower_source_target(source, true, fork);
-        assert!(ir.contains("evm_set_self_delegate "), "{ir}");
-        let result = runtime_bytes(module);
-        if fork == EvmVersion::Bogota {
-            let bytes = result.expect("Bogota supports SETSELFDELEGATE");
-            assert!(bytes.contains(&0xa7), "{bytes:02x?}");
-        } else {
-            let error = result.expect_err("SETSELFDELEGATE needs Bogota");
-            assert!(
-                error.contains("bogota") && error.contains("evm_set_self_delegate"),
-                "{error}"
-            );
-        }
+    let (module, ir) = lower_source_target(source, true, EvmVersion::Bogota);
+    assert!(ir.contains("evm_set_self_delegate "), "{ir}");
+    let bytes = runtime_bytes(module).expect("Bogota supports SETSELFDELEGATE");
+    assert!(bytes.contains(&0xa7), "{bytes:02x?}");
+    for fork in [EvmVersion::Osaka, EvmVersion::Amsterdam] {
+        let error = try_lower_source_target(source, true, fork)
+            .err()
+            .expect("SETSELFDELEGATE needs Bogota");
+        assert!(
+            error.message().contains("setselfdelegate requires bogota"),
+            "{error}"
+        );
     }
 }
 

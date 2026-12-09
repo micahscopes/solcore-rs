@@ -1,8 +1,7 @@
 use std::collections::BTreeSet;
 
-use hir::{Db as HirDb, ast::function::YulLitKind};
+use hir::{Db as HirDb, ast::function::YulLitKind, span::Span};
 use hull::wrap_word_literal;
-use sonatina_triple::EvmVersion;
 
 use super::{TranslationError, Translator};
 use crate::ast::{Expr, FunctionName, Literal, VarName};
@@ -34,6 +33,39 @@ impl<'db> Translator<'db> {
                 return name.into();
             }
         }
+    }
+
+    /// Draft instructions become verbatim calls with a leading opcode literal.
+    pub(super) fn builtin_call(
+        &self,
+        name: FunctionName,
+        args: Vec<Expr>,
+        span: Span<'db>,
+    ) -> Result<Expr, TranslationError> {
+        let Some(opcode) = self
+            .target
+            .proposal_opcode(name.as_str())
+            .map_err(|error| TranslationError::from_diagnostic(error.at(self.db, span)))?
+        else {
+            return Ok(Expr::call(name, args));
+        };
+        let (inputs, outputs) = (opcode.inputs, opcode.outputs);
+        if args.len() != inputs {
+            return Err(TranslationError::new(format!(
+                "builtin `{name}` expects {inputs} arguments, found {}",
+                args.len()
+            )));
+        }
+        let mut verbatim_args = Vec::with_capacity(args.len() + 1);
+        verbatim_args.push(Expr::Lit(Literal::HexString(format!(
+            "{:02x}",
+            opcode.byte
+        ))));
+        verbatim_args.extend(args);
+        Ok(Expr::call(
+            format!("verbatim_{inputs}i_{outputs}o"),
+            verbatim_args,
+        ))
     }
 }
 
@@ -80,58 +112,6 @@ pub(super) fn lower_callee(callee: &str, user_functions: &BTreeSet<String>) -> L
         name => name,
     };
     LoweredCallee::Call(name.into())
-}
-
-/// Opcodes of EIP-8141, EIP-8298, EIP-7851 and EIP-7906 that solc does not know: the builtin name, its
-/// opcode byte (values of the drafts of 2026-12-05, which may change), and the
-/// numbers of arguments and results. They are emitted through
-/// `verbatim_<n>i_<m>o(hex"<byte>", args...)`. This table is the one home of
-/// the byte values in the Yul backend.
-const VERBATIM_OPCODES: [(&str, u8, usize, usize); 10] = [
-    ("approve", 0xaa, 3, 0),
-    ("txparam", 0xb0, 1, 1),
-    ("framedataload", 0xb1, 2, 1),
-    ("framedatacopy", 0xb2, 4, 0),
-    ("frameparam", 0xb3, 2, 1),
-    ("hasclaim", 0xb4, 3, 1),
-    ("setcodefrom", 0xa7, 1, 1),
-    ("setselfdelegate", 0xa7, 1, 1),
-    ("txtrace", 0xb6, 2, 1),
-    ("eventdatacopy", 0xb7, 4, 0),
-];
-
-/// Builds the call of the builtin `name`. Ordinary builtins and functions are
-/// plain calls. The opcodes in `VERBATIM_OPCODES` become a `verbatim` call with
-/// the opcode byte as leading literal and the arguments in their given order.
-pub(super) fn builtin_call(
-    name: FunctionName,
-    args: Vec<Expr>,
-    evm_version: EvmVersion,
-) -> Result<Expr, TranslationError> {
-    let Some(&(_, byte, inputs, outputs)) = VERBATIM_OPCODES
-        .iter()
-        .find(|(builtin, ..)| *builtin == name.as_str())
-    else {
-        return Ok(Expr::call(name, args));
-    };
-    if name.as_str() == "setselfdelegate" && evm_version < EvmVersion::Bogota {
-        return Err(TranslationError::new(
-            "builtin setselfdelegate requires bogota",
-        ));
-    }
-    if args.len() != inputs {
-        return Err(TranslationError::new(format!(
-            "builtin `{name}` expects {inputs} arguments, found {}",
-            args.len()
-        )));
-    }
-    let mut verbatim_args = Vec::with_capacity(args.len() + 1);
-    verbatim_args.push(Expr::Lit(Literal::HexString(format!("{byte:02x}"))));
-    verbatim_args.extend(args);
-    Ok(Expr::call(
-        format!("verbatim_{inputs}i_{outputs}o"),
-        verbatim_args,
-    ))
 }
 
 pub(super) fn convert_yul_lit(lit: &YulLitKind) -> Result<Literal, TranslationError> {
