@@ -5,7 +5,7 @@ import * from std.dispatch;
 import * from std.delivery;
 import * from std.frame;
 
-// Mistake 6: a frame is read where no frame context is provided.
+// a frame is read where no frame context is provided.
 function ownerSigned<c>(tx: c, pk: SphincsKey) returns (bool) where c: TxView {
     return proves(tx, @LeanSphincs, pk, Msg.SigHash);
 }

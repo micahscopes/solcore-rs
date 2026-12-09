@@ -11,3 +11,12 @@ function forged(pk: SphincsKey) returns (bool) {
     let v: Verify<SelfPaid>;
     return proves(v, @LeanSphincs, pk, Msg.SigHash);
 }
+
+function useSelf(s: SelfCall) returns (bool) {
+    return true;
+}
+
+function defaultSelf() returns (bool) {
+    let s: SelfCall;
+    return useSelf(s);
+}

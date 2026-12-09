@@ -1,7 +1,7 @@
 pragma solcore;
 
 import * from std;
-import { stop, approve_, mstore, revert_ } from std.opcodes;
+import { stop, mstore, revert_ } from std.opcodes;
 
 export {
     Grant(*),
@@ -187,7 +187,9 @@ function deliverGrant<c>(ctx: c, g: Grant) returns (()) where c: GrantContext {
     let requested: word = GrantContext.requestedScope(ctx);
     let s: word = approvedScope(requested, g);
     if (s != 0) {
-        approve_(0, 0, s);
+        assembly {
+            approve(0, 0, s)
+        }
     }
     revertRejected(requested, scopeWord(g));
 }

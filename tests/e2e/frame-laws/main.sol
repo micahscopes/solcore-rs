@@ -606,13 +606,13 @@ contract FrameLaws {
     // #[() -> 1]
     function standardShapesAreWellFormed() public returns (uint256) {
         let ok: bool = true;
-        if (Shape.wellFormed(@SelfPaid) != 1) {
+        if (Shape.violation(@SelfPaid) != 0) {
             ok = false;
         }
-        if (Shape.wellFormed(@Sponsored) != 1) {
+        if (Shape.violation(@Sponsored) != 0) {
             ok = false;
         }
-        if (Shape.wellFormed(@SelfOrSponsored) != 1) {
+        if (Shape.violation(@SelfOrSponsored) != 0) {
             ok = false;
         }
         return verdict(ok);

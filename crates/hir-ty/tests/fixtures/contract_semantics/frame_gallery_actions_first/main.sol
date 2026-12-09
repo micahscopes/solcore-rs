@@ -5,7 +5,7 @@ import * from std.dispatch;
 import * from std.delivery;
 import * from std.frame;
 
-// Gallery row 5: Actions before validation. The shape is refused when the context is
+// Actions before validation. The shape is refused when the context is
 // entered, at compile time.
 type ActionsFirst = Whole<Then<Body, This<ExecPay>>>;
 

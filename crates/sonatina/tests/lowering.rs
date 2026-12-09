@@ -645,14 +645,15 @@ contract StorageContract {
 const FRAME_VALIDATOR: &str = r#"
 pragma solcore;
 import * from std;
-import { txSigHash, secp256k1Verifier, hasClaim, approveFrame } from std.eip8141;
+import { txparam, hasclaim } from std.opcodes;
+import { txParamSigHash, secp256k1Verifier } from std.eip8141;
 
 contract FrameValidator {
   key: bytes32;
 
   function validate() returns (word) {
-    if (hasClaim(secp256k1Verifier(), key, txSigHash())) {
-      approveFrame(3);
+    if (tobool(hasclaim(Typedef.rep(secp256k1Verifier()), Typedef.rep(key), txparam(txParamSigHash())))) {
+      assembly { approve(0, 0, 3) }
     }
     assembly { revert(0, 0) }
     return 0;
@@ -1950,40 +1951,6 @@ fn ill_formed_shapes_are_refused_at_compile_time() {
     }
 }
 
-/// Writes the init and runtime sections of the post-quantum account, compiled
-/// for bogota at O0 and O2, as hex files `sonatina-<o0|o2>-<init|runtime>.hex`
-/// into the directory named by `SOLCORE_ARTIFACT_DIR`:
-///
-/// `SOLCORE_ARTIFACT_DIR=/path cargo test -p solcore-sonatina --test lowering -- --ignored write_pq_wallet_artifacts`
-#[test]
-#[ignore = "writes files; set SOLCORE_ARTIFACT_DIR"]
-fn write_pq_wallet_artifacts() {
-    let dir = PathBuf::from(
-        std::env::var_os("SOLCORE_ARTIFACT_DIR").expect("SOLCORE_ARTIFACT_DIR is not set"),
-    );
-    for (label, opt_level) in [("o0", OptLevel::O0), ("o2", OptLevel::O2)] {
-        let (module, _) = lower_source_target(PQ_WALLET, true, EvmVersion::Bogota);
-        let artifacts = EvmCompile::new(module)
-            .with_opt_level(opt_level)
-            .compile()
-            .expect("the account compiles for bogota");
-        for artifact in artifacts {
-            for (name, section) in artifact.sections {
-                let hex: String = section
-                    .bytes
-                    .iter()
-                    .map(|byte| format!("{byte:02x}"))
-                    .collect();
-                std::fs::write(
-                    dir.join(format!("sonatina-{label}-{}.hex", name.0.as_str())),
-                    format!("0x{hex}\n"),
-                )
-                .expect("write the artifact");
-            }
-        }
-    }
-}
-
 const DEVNET_CONTRACTS: [(&str, &str); 3] = [
     (
         "lean_account",
@@ -2011,36 +1978,33 @@ fn setselfdelegate_lowers_and_requires_bogota() {
             .err()
             .expect("SETSELFDELEGATE needs Bogota");
         assert!(
-            error.message().contains("`setselfdelegate` requires bogota"),
+            error
+                .message()
+                .contains("`setselfdelegate` requires bogota"),
             "{error}"
         );
     }
 }
 
-/// Writes creation and runtime artifacts for the three devnet fixtures.
 #[test]
-#[ignore = "writes files; set SOLCORE_ARTIFACT_DIR"]
-fn write_devnet_artifacts() {
-    let dir = PathBuf::from(std::env::var_os("SOLCORE_ARTIFACT_DIR").expect("output directory"));
+fn devnet_contracts_compile_to_bogota_bytecode() {
     for (label, source) in DEVNET_CONTRACTS {
         let (module, _) = lower_source_target(source, true, EvmVersion::Bogota);
         let artifacts = EvmCompile::new(module)
             .with_opt_level(OptLevel::O2)
             .compile()
-            .expect("the devnet fixture compiles for Bogota");
-        for artifact in artifacts {
-            for (name, section) in artifact.sections {
-                let hex: String = section
-                    .bytes
+            .unwrap_or_else(|errors| panic!("{label} compilation failed: {errors:?}"));
+        let [artifact] = artifacts.as_slice() else {
+            panic!("{label}: expected one artifact");
+        };
+        for section in ["init", "runtime"] {
+            assert!(
+                artifact
+                    .sections
                     .iter()
-                    .map(|byte| format!("{byte:02x}"))
-                    .collect();
-                std::fs::write(
-                    dir.join(format!("{label}.sonatina-o2.{}.hex", name.0.as_str())),
-                    format!("0x{hex}\n"),
-                )
-                .expect("write the artifact");
-            }
+                    .any(|(name, data)| name.0.as_str() == section && !data.bytes.is_empty()),
+                "{label}: missing or empty {section} bytecode"
+            );
         }
     }
 }

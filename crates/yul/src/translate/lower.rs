@@ -4,7 +4,8 @@ use hir::Db as HirDb;
 use hull::{
     Alt, CodeBlock as HullCodeBlock, Expr as HullExpr, ExprKind, Function as HullFunction,
     Object as HullObject, PatKind, Program as HullProgram, Stmt as HullStmt, StmtKind,
-    Ty as HullTy, TyKind, evm::{EvmTarget, EvmVersion},
+    Ty as HullTy, TyKind,
+    evm::{EvmTarget, EvmVersion},
 };
 
 use super::{

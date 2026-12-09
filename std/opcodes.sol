@@ -84,7 +84,6 @@ export {
     revert_,
     invalid,
     selfdestruct,
-    approve_,
     txparam,
     framedataload,
     framedatacopy,
@@ -705,12 +704,6 @@ function selfdestruct(a: word) returns (()) {
 }
 
 // EIP-8141 (frame transactions) is enabled by `--evm-version bogota`.
-function approve_(a: word, b: word, c: word) returns (()) {
-    assembly {
-        approve(a, b, c)
-    }
-}
-
 function txparam(a: word) returns (word) {
     let res;
     assembly {

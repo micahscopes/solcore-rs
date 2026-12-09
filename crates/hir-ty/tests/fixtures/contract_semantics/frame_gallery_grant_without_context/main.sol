@@ -5,7 +5,7 @@ import * from std.dispatch;
 import * from std.delivery;
 import * from std.frame;
 
-// Mistake 7: a grant without a VERIFY context. Nothing says which scope the
+// a grant without a VERIFY context. Nothing says which scope the
 // frame requested, so no entry instance applies.
 contract Account {
     function approveAll() public returns (Grant) {

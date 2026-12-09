@@ -2,8 +2,8 @@ pragma solcore;
 
 import * from std;
 import * from std.dispatch;
-import { call, gas, calldatasize, log2, mstore, revert_, timestamp } from std.opcodes;
-import { approveFrame, hasClaim, txSigHash } from std.eip8141;
+import { call, gas, calldatasize, log2, mstore, revert_, timestamp, txparam, hasclaim } from std.opcodes;
+import { txParamSigHash } from std.eip8141;
 
 contract Paymaster {
     signer: address;
@@ -26,8 +26,10 @@ contract Paymaster {
             if (msgSender() != address(0xaa)) {
                 revert_(0, 0);
             }
-            require(hasClaim(verifier, bytes32(Typedef.rep(signer)), txSigHash()), Error(0x09bde339)); // InvalidProof()
-            approveFrame(1);
+            require(tobool(hasclaim(Typedef.rep(verifier), Typedef.rep(signer), txparam(txParamSigHash()))), Error(0x09bde339)); // InvalidProof()
+            assembly {
+                approve(0, 0, 1)
+            }
         }
     }
 

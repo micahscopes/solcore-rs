@@ -1137,14 +1137,15 @@ fn frame_transaction_opcodes_are_emitted_through_verbatim() {
         r#"
 pragma solcore;
 import * from std;
-import { txSigHash, secp256k1Verifier, hasClaim, approveFrame } from std.eip8141;
+import { txparam, hasclaim } from std.opcodes;
+import { txParamSigHash, secp256k1Verifier } from std.eip8141;
 
 contract FrameValidator {
   key: bytes32;
 
   function validate() returns (word) {
-    if (hasClaim(secp256k1Verifier(), key, txSigHash())) {
-      approveFrame(3);
+    if (tobool(hasclaim(Typedef.rep(secp256k1Verifier()), Typedef.rep(key), txparam(txParamSigHash())))) {
+      assembly { approve(0, 0, 3) }
     }
     assembly { revert(0, 0) }
     return 0;
@@ -1729,7 +1730,9 @@ contract C {
         } else {
             let error = yul.expect_err("SETSELFDELEGATE needs Bogota");
             assert!(
-                error.message().contains("`setselfdelegate` requires bogota"),
+                error
+                    .message()
+                    .contains("`setselfdelegate` requires bogota"),
                 "{error}"
             );
         }

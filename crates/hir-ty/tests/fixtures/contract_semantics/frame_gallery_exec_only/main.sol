@@ -5,7 +5,7 @@ import * from std.dispatch;
 import * from std.delivery;
 import * from std.frame;
 
-// Gallery row -: The frames approve execution only. The shape is refused when the context is
+// The frames approve execution only. The shape is refused when the context is
 // entered, at compile time.
 type ExecOnly = Whole<Then<Proofs, Then<This<Exec>, Body>>>;
 

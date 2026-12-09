@@ -2,6 +2,7 @@ pragma solcore;
 
 import * from std;
 import { callvalue, calldatasize, calldataload, shr, return_ } from std.opcodes;
+import { Grant, GrantContext, Verdict, deliverGrant, deliverVerdict } from std.delivery;
 import * from std.Generic;
 
 export {
@@ -11,6 +12,7 @@ export {
     ExecMethod,
     Fallback(*),
     Method(*),
+    MethodArgsSig,
     MethodLevelCallvalueCheck,
     NonPayable,
     Payable,
@@ -180,13 +182,6 @@ impl<name, f, args, rets, payability> SigString<Method<name, payability, args, r
         return sigStr(@name) + "(" + MethodArgsSig.argsSig(@args) + ")";
     }
 }
-
-// Frame transaction entry: the dispatch of a method that takes a context or
-// returns a Grant or a Verdict. These declarations sit below the existing ones
-// so that the line numbers of the declarations above stay as they were.
-import { Grant, GrantContext, Verdict, deliverGrant, deliverVerdict } from std.delivery;
-
-export { MethodArgsSig };
 
 // The ABI signature of a method's argument product, without the parameters
 // that the entry code supplies (types declared with `pragma entry-type`).

@@ -1,17 +1,17 @@
+// Account fallback validates a LeanSphincs claim and delivers the VERIFY scope.
+// LeanMigrator writes the key to slot 0 before installing this delegate.
 pragma solcore;
 
 import * from std;
 import * from std.dispatch;
-import { frameparam, revert_ } from std.opcodes;
+import { frameparam, txparam, hasclaim, revert_ } from std.opcodes;
 import {
-    currentFrameIndex,
+    txParamCurrentFrameIndex,
     frameParamAllowedScope,
     frameParamMode,
     frameModeVerify,
     leanSphincsVerifier,
-    txSigHash,
-    hasClaim,
-    approveFrame
+    txParamSigHash
 } from std.eip8141;
 
 contract LeanAccount {
@@ -23,12 +23,15 @@ contract LeanAccount {
 
     fallback() payable {
         if (msgSender() == address(0xaa)) {
-            let current = Typedef.rep(currentFrameIndex());
+            let current = txparam(txParamCurrentFrameIndex());
             if (frameparam(current, frameParamMode()) == frameModeVerify()) {
-                if (!hasClaim(leanSphincsVerifier(), key, txSigHash())) {
+                if (hasclaim(Typedef.rep(leanSphincsVerifier()), Typedef.rep(key), txparam(txParamSigHash())) == 0) {
                     revert_(0, 0);
                 }
-                approveFrame(uint256(frameparam(current, frameParamAllowedScope())));
+                let scope = frameparam(current, frameParamAllowedScope());
+                assembly {
+                    approve(0, 0, scope)
+                }
             }
         }
     }

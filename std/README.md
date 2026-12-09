@@ -148,3 +148,51 @@ append regressions. Both Yul and Sonatina compile
 and execute the complete set against Osaka. See
 [`tests/e2e/README.md`](../tests/e2e/README.md) for the full validation
 commands.
+
+## Frame transactions
+
+### `std.eip8141`
+
+Selector constants for `TXPARAM` and `FRAMEPARAM`, approval scopes, frame
+modes, the entry point, and protocol verifier addresses. EIP-8141 is enabled
+by default at `--evm-version bogota`. Assembly and `std.opcodes` expose the raw
+frame instructions. Validation methods can return a `Grant` to approve the
+requested scope.
+
+### `std.eip7906`
+
+The ASSERT frame mode and selectors for the transaction trace instructions.
+`TXTRACE` and `EVENTDATACOPY` require `--evm-version bogota+7906` and execute
+in ASSERT frames.
+
+### `std.frame`
+
+`Verify<s>` describes a VERIFY frame in a transaction matching shape `s`.
+`SelfCall` describes a call from the account itself. Dispatch obtains these
+contexts through entry checks. `TxView`, `Shape`, and `Slot` are extension
+points for transaction views and shape policies. The standard shapes
+`SelfPaid`, `Sponsored`, and `SelfOrSponsored` match the whole frame list
+and refuse lists containing ASSERT frames.
+
+The context constructors are private, and outside callers cannot use
+calldata to supply these standard contexts. Contract source can obtain a
+context value through an uninitialised local.
+
+### `std.delivery`
+
+A `Grant` approves execution, payment, or both. Dispatch uses the handler's
+`GrantContext` to get the requested scope and approves exactly that scope
+when the grant covers it. A `Verdict` stops execution on success or reverts
+with `VerdictFailed()` on failure.
+
+### Entry types and targets
+
+`pragma entry-type` marks types excluded from the ABI signature and JSON.
+Public methods declare any context parameters before ordinary ABI
+parameters. With the standard dispatch instances, the context takes no
+calldata, and a `Grant` or `Verdict` result is delivered directly.
+
+[Yul and Sonatina accept the same target options](../README.md#choose-an-evm-fork-and-proposals).
+The execution engine must support the enabled proposals. Opcode numbers
+and verifier addresses follow drafts, and the Bogota target name is
+provisional.

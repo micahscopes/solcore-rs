@@ -11,23 +11,18 @@
 // the first word of its own frame data (FRAMEDATALOAD), so a run can read the
 // effect back.
 //
-// The same behaviour is written in Fe in
-// crates/fe/tests/fixtures/cli_output/frame_tx/frame_account_e2e.fe of the Fe
-// draft compiler.
 pragma solcore;
 
 import * from std;
 import * from std.dispatch;
-import { txparam, frameparam, framedataload } from std.opcodes;
+import { txparam, frameparam, framedataload, hasclaim } from std.opcodes;
 import {
     txParamCurrentFrameIndex,
     frameParamMode,
     frameModeVerify,
     secp256k1Verifier,
-    txSigHash,
-    frameCount,
-    hasClaim,
-    approveFrame
+    txParamSigHash,
+    txParamFrameCount
 } from std.eip8141;
 
 contract SolcoreFrameAccount {
@@ -37,8 +32,10 @@ contract SolcoreFrameAccount {
     function validate() public returns (()) {
         let current: word = txparam(txParamCurrentFrameIndex());
         if (frameparam(current, frameParamMode()) == frameModeVerify()) {
-            if (hasClaim(secp256k1Verifier(), bytes32(0x7e5f4552091a69125d5dfcb7b8c2659029395bdf), txSigHash())) {
-                approveFrame(3);
+            if (tobool(hasclaim(Typedef.rep(secp256k1Verifier()), 0x7e5f4552091a69125d5dfcb7b8c2659029395bdf, txparam(txParamSigHash())))) {
+                assembly {
+                    approve(0, 0, 3)
+                }
             }
         }
         assembly {
@@ -47,7 +44,7 @@ contract SolcoreFrameAccount {
     }
 
     function record() public returns (()) {
-        frames_seen = frameCount();
+        frames_seen = uint256(txparam(txParamFrameCount()));
         let current: word = txparam(txParamCurrentFrameIndex());
         first_word = uint256(framedataload(0, current));
     }

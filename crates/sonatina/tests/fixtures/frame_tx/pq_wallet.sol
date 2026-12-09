@@ -1,4 +1,4 @@
-// Account (a): one post-quantum key. The dispatcher supplies `v` only in a
+// An account with one post-quantum key. The dispatcher supplies `v` only in a
 // VERIFY frame whose transaction matches SelfOrSponsored, and the Grant leaves
 // the frame by APPROVE of exactly the requested scope. `rotate` runs only when
 // the account calls itself. A call with empty call data is a plain transfer of

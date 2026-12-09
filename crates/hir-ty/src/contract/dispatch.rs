@@ -1,6 +1,9 @@
 use hir::{
     anchor::DefId,
-    ast::{function::{FuncParam, FuncSig}, item::{ContractDef, ContractItem, FuncKind, Item, Module}},
+    ast::{
+        function::{FuncParam, FuncSig},
+        item::{ContractDef, ContractItem, FuncKind, Item, Module},
+    },
     diag::{Diagnostic, DiagnosticCode, LabelSpan},
     nameres as hir_nameres,
     span::Spanned,

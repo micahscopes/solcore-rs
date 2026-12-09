@@ -5,7 +5,7 @@ import * from std.dispatch;
 import * from std.delivery;
 import * from std.frame;
 
-// Gallery row -: Payment is approved twice. The shape is refused when the context is
+// Payment is approved twice. The shape is refused when the context is
 // entered, at compile time.
 type DoubleApproval = Whole<Then<Proofs, Then<This<ExecPay>, Then<Payer, Body>>>>;
 

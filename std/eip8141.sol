@@ -1,7 +1,6 @@
 pragma solcore;
 
 import * from std;
-import { txparam, hasclaim, approve_ } from std.opcodes;
 
 export {
     txParamType,
@@ -36,21 +35,14 @@ export {
     entryPoint,
     secp256k1Verifier,
     p256Verifier,
-    leanSphincsVerifier,
-    txSigHash,
-    txSender,
-    frameCount,
-    currentFrameIndex,
-    hasClaim,
-    approveFrame
+    leanSphincsVerifier
 };
 
 // --- EIP-8141 (frame transactions) ---
 // https://eips.ethereum.org/EIPS/eip-8141
 //
-// The values below follow the draft of 2026-12-05. The verifier addresses are
-// provisional devnet assignments. The opcodes require `--evm-version bogota`,
-// which enables EIP-8141 by default.
+// These selectors follow the draft proposal. Verifier addresses are provisional.
+// The instructions require EIP-8141, enabled by default at Bogota.
 //
 // The language has no module-level constants, so every named constant is a
 // function without arguments.
@@ -166,41 +158,4 @@ function p256Verifier() returns (address) {
 // LEANSPHINCS_VERIFIER (provisional).
 function leanSphincsVerifier() returns (address) {
     return address(0x81a3);
-}
-
-// --- Typed access ---
-
-// The canonical signature hash of the current frame transaction. Halts outside
-// a frame transaction.
-function txSigHash() returns (bytes32) {
-    return bytes32(txparam(txParamSigHash()));
-}
-
-// The sender of the current frame transaction.
-function txSender() returns (address) {
-    return address(txparam(txParamSender()));
-}
-
-// The number of frames of the current frame transaction.
-function frameCount() returns (uint256) {
-    return uint256(txparam(txParamFrameCount()));
-}
-
-// The index of the frame that is executing.
-function currentFrameIndex() returns (uint256) {
-    return uint256(txparam(txParamCurrentFrameIndex()));
-}
-
-// Whether some proof frame of the transaction proves the claim
-// (verifier, key, digest). The result is only as sound as the verifier, so pass
-// a verifier that is trusted.
-function hasClaim(verifier: address, key: bytes32, digest: bytes32) returns (bool) {
-    return tobool(hasclaim(Typedef.rep(verifier), Typedef.rep(key), Typedef.rep(digest)));
-}
-
-// Ends the current call successfully with empty return data and approves
-// `scope` (1 payment, 2 execution, 3 both). Execution does not continue after
-// the instruction.
-function approveFrame(scope: uint256) returns (()) {
-    return approve_(0, 0, Typedef.rep(scope));
 }

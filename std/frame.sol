@@ -1,7 +1,7 @@
 pragma solcore;
 
 import * from std;
-import { txparam, frameparam, framedataload, hasclaim, caller, keccak256, mstore } from std.opcodes;
+import { txparam, frameparam, framedataload, hasclaim, caller, keccak256, mstore, address as currentAddress } from std.opcodes;
 import {
     txParamSender,
     txParamMaxFee,
@@ -26,11 +26,11 @@ import { MethodArgsSig, SigString } from std.dispatch;
 
 // The typed layer over the raw frame transaction instructions (EIP-8141).
 //
-// A handler's context is a value only this module can make (`Verify<s>` and
-// `SelfCall` are exported without their constructors), and it makes one only
-// where that context holds: `enterVerify` for a VERIFY frame of a transaction
-// that matches the shape `s`, `enterSelf` for a call from the account itself.
-// A function that takes one can therefore only run where it holds.
+// For the standard entry types, the dispatcher supplies the context without
+// decoding it from calldata. It runs the caller, mode and shape checks for
+// Verify<s>, and the caller check for SelfCall. Outside callers cannot supply
+// either context. The constructors are private, but a contract author can
+// still obtain a context by declaring an uninitialised local of that type.
 export {
     Msg(*),
     Claim,
@@ -68,7 +68,6 @@ export {
     SelfPaid,
     Sponsored,
     SelfOrSponsored,
-    shapeCheck,
     shapeViolation,
     shapeRule,
     noMatch
@@ -263,7 +262,7 @@ impl<s> TxView<Verify<s>> {
         return framedataload(Typedef.rep(offset), Typedef.rep(i));
     }
     function thisAddress(ctx: Verify<s>) returns (address) {
-        return address(ownAddress());
+        return address(currentAddress());
     }
     function hasClaim(ctx: Verify<s>, claim: Claim) returns (bool) {
         match (claim) {
@@ -272,16 +271,6 @@ impl<s> TxView<Verify<s>> {
             }
         }
     }
-}
-
-// The executing account's address. `std.opcodes` names its wrapper `address`,
-// which the type of that name would collide with.
-function ownAddress() returns (word) {
-    let a: word;
-    assembly {
-        a := address()
-    }
-    return a;
 }
 
 // The word a claim's message stands for in HASCLAIM: the signature hash, or
@@ -332,7 +321,7 @@ function enterVerify<s>(p: Proxy<s>) returns (Verify<s>) where s: Shape {
 
 // Makes the context of a call from the account itself.
 function enterSelf() returns (SelfCall) {
-    if (caller() != ownAddress()) {
+    if (caller() != currentAddress()) {
         revertNotSelfCall();
     }
     return SelfCall;
@@ -404,9 +393,6 @@ trait Slot<t> {
 
 // A shape: a set of frame lists with the position of the handler's own frame.
 trait Shape<s> {
-    // 1 when the shape is well formed; otherwise a panic with the code of the
-    // first rule it breaks (see `shapeCheck`).
-    function wellFormed(p: Proxy<s>) returns (word);
     // 0 when the shape is well formed; otherwise the code of the first rule it
     // breaks.
     function violation(p: Proxy<s>) returns (word);
@@ -664,21 +650,7 @@ function frameModeIs<c>(ctx: c, at: uint256, a: word, b: word) returns (bool) wh
     return m == a || m == b;
 }
 
-// The well-formedness rules of section "Shapes" (W1 to W5), in order. The first
-// failure panics with its code: 0x5301 proof frames come first, then
-// validation frames, then actions; 0x5302 the handler's own frame is named
-// exactly once; 0x5303 a scope is approved twice; 0x5304 payment is approved
-// before execution; 0x5305 the frames do not approve both execution and
-// payment. In a `comptime` binding a panic stops compilation.
-function shapeCheck(ordered: word, thisCount: word, approves: word, double: word, payFirst: word) returns (word) {
-    let code: word = shapeViolation(ordered, thisCount, approves, double, payFirst);
-    if (code != 0) {
-        panic(code);
-    }
-    return 1;
-}
-
-// The code of the first rule broken, or 0.
+// The first shape violation in check order, or 0 for a valid shape.
 function shapeViolation(ordered: word, thisCount: word, approves: word, double: word, payFirst: word) returns (word) {
     if (ordered == 0) {
         return 0x5301;
@@ -708,9 +680,6 @@ function shapeRule(violation: word, code: word) returns (word) {
 }
 
 impl<t> Shape<Whole<t>> where t: Slot {
-    function wellFormed(p: Proxy<Whole<t>>) returns (word) {
-        return shapeCheck(Slot.ordered(@t), Slot.thisCount(@t), Slot.approves(@t), Slot.doubleApproval(@t), Slot.payBeforeExec(@t));
-    }
     function violation(p: Proxy<Whole<t>>) returns (word) {
         return shapeViolation(Slot.ordered(@t), Slot.thisCount(@t), Slot.approves(@t), Slot.doubleApproval(@t), Slot.payBeforeExec(@t));
     }
@@ -720,11 +689,6 @@ impl<t> Shape<Whole<t>> where t: Slot {
 }
 
 impl<a, b> Shape<Either<a, b>> where a: Shape, b: Shape {
-    function wellFormed(p: Proxy<Either<a, b>>) returns (word) {
-        let x: word = Shape.wellFormed(@a);
-        let y: word = Shape.wellFormed(@b);
-        return x & y;
-    }
     function violation(p: Proxy<Either<a, b>>) returns (word) {
         let x: word = Shape.violation(@a);
         if (x != 0) {
