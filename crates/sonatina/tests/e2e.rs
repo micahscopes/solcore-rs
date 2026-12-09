@@ -125,7 +125,7 @@ fn require_sonatina_evm_version(evm_version: &str) -> Result<(), E2eFailure> {
 }
 
 #[test]
-fn verify_dispatch_refuses_ordinary_calls() {
+fn frame_verify_dispatch_refuses_ordinary_calls() {
     run_in_large_stack(|| {
         let path = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/frame_tx/verify_dispatch/main.sol");

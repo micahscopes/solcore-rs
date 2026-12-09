@@ -200,6 +200,15 @@ fn entry_type_declarations(fixture: Fixture<&str>) {
                 .message
                 .contains("must come before the ABI parameters")
         );
+        let [label] = diagnostic.labels.as_slice() else {
+            panic!("expected one parameter label: {diagnostic:?}");
+        };
+        assert!(label.is_primary());
+        let span = label.span().resolve_to_absolute(&db);
+        assert_eq!(
+            &fixture.content()[span.start.as_usize()..span.end.as_usize()],
+            "c: Ctx"
+        );
         assert_eq!(method.signature, "h(uint256)");
         return;
     }
