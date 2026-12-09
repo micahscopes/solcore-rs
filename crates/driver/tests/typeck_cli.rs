@@ -962,6 +962,24 @@ fn cli_selects_evm_proposals_for_both_backends() {
             }
         };
 
+        for (builtin, body) in [
+            ("approve", "approve(0, 0, 3)"),
+            ("txparam", "result := txparam(8)"),
+            ("framedataload", "result := framedataload(0, 1)"),
+            ("framedatacopy", "framedatacopy(0, 0, 32, 1)"),
+            ("frameparam", "result := frameparam(1, 2)"),
+            ("hasclaim", "result := hasclaim(1, 2, 3)"),
+            ("setselfdelegate", "result := setselfdelegate(119)"),
+            ("txtrace", "result := txtrace(7, 9)"),
+            ("eventdatacopy", "eventdatacopy(1, 2, 3, 4)"),
+            ("setcodefrom", "result := setcodefrom(119)"),
+        ] {
+            write_source(body);
+            let diagnostic = format!("error[SC0450]: builtin {builtin} requires bogota");
+            refuse("osaka", 1, &diagnostic);
+            refuse("amsterdam", 1, &diagnostic);
+        }
+
         write_source("result := txtrace(7, 9) eventdatacopy(1, 2, 3, 4)");
         accept("bogota+7906", &[trace, copy]);
         accept("bogota+7906+8250", &[trace, copy]);
@@ -969,11 +987,6 @@ fn cli_selects_evm_proposals_for_both_backends() {
             "bogota",
             1,
             "error[SC0451]: builtin txtrace requires EIP-7906; use --evm-version bogota+7906",
-        );
-        refuse(
-            "amsterdam",
-            1,
-            "error[SC0450]: builtin txtrace requires bogota",
         );
         refuse(
             "amsterdam+7906",
