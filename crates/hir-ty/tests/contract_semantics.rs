@@ -2116,6 +2116,12 @@ fn pq_wallet_dispatch_surface() {
     assert_eq!(rotate.inputs[0].name, "key");
     assert_eq!(rotate.inputs[0].ty.to_string(), "bytes32");
     assert!(rotate.outputs.is_empty());
+    // A call with empty call data is a plain transfer of ether, accepted by the
+    // payable fallback; there is no other entry for it.
+    let DispatchFallback::Explicit { payable, .. } = &surface.fallback else {
+        panic!("expected explicit fallback: {:?}", surface.fallback);
+    };
+    assert!(*payable);
 }
 
 #[test]
@@ -2126,7 +2132,8 @@ fn pq_wallet_abi_json() {
         .expect("the account has an ABI");
     // `validate` has no inputs and no outputs: its context is supplied by the
     // dispatcher and its Grant leaves the frame by APPROVE. `rotate` has the
-    // one ABI input after its context.
+    // one ABI input after its context. The payable fallback is the
+    // entry for a plain transfer of ether.
     let expected = concat!(
         "[\n",
         "  {\n",
@@ -2159,6 +2166,10 @@ fn pq_wallet_abi_json() {
         "    \"outputs\": [],\n",
         "    \"stateMutability\": \"nonpayable\",\n",
         "    \"type\": \"function\"\n",
+        "  },\n",
+        "  {\n",
+        "    \"stateMutability\": \"payable\",\n",
+        "    \"type\": \"fallback\"\n",
         "  }\n",
         "]\n"
     );
