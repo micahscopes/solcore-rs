@@ -27,10 +27,10 @@ error[SC0218]: Overlapping impls are not supported
 error[SC0246]: impl `pair<uint256, bool>: SigString` must be defined next to its trait or its type
  --> /main/main.sol:6:6
   |
-7 |
-8 | impl SigString<(uint256, bool)> {
+5 |
+6 | impl SigString<(uint256, bool)> {
   |      ^^^^^^^^^^^^^^^^^^^^^^^^^^ impl defined elsewhere
-9 |     function sigStr(p: Proxy<(uint256, bool)>) returns (string) {
+7 |     function sigStr(p: Proxy<(uint256, bool)>) returns (string) {
   |
   = note: trait `SigString` is defined in module `std.dispatch`
   = note: an impl for a tuple belongs with the tuple's first element
