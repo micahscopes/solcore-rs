@@ -15,22 +15,22 @@ error[SC0218]: Overlapping impls are not supported
    |         ^^^^^^^^^^^^ overlapping impl
  7 |     function sigStr(p: Proxy<a>) returns (string) {
    |
-  ::: /std/dispatch.sol:62
+  ::: /std/dispatch.sol:64
    |
-62 |
-63 | impl SigString<uint256> {
+64 |
+65 | impl SigString<uint256> {
    |      ------------------ previous overlapping impl
-64 |     function sigStr(x: Proxy<uint256>) returns (string) {
+66 |     function sigStr(x: Proxy<uint256>) returns (string) {
    |
 ---
 
 error[SC0246]: impl `a: SigString` must be defined next to its trait or its type
  --> /main/main.sol:6:9
   |
-5 |
-6 | impl<a> SigString<a> {
+7 |
+8 | impl<a> SigString<a> {
   |         ^^^^^^^^^^^^ impl defined elsewhere
-7 |     function sigStr(p: Proxy<a>) returns (string) {
+9 |     function sigStr(p: Proxy<a>) returns (string) {
   |
   = note: trait `SigString` is defined in module `std.dispatch`
   = note: `a` is a type parameter, so only the module of trait `SigString` can define this impl
