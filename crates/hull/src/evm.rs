@@ -228,14 +228,14 @@ impl EvmTarget {
                 if self.fork < EvmVersion::Bogota {
                     return Err(TargetError {
                         code: DiagnosticCode::EVM_INSTRUCTION_FORK,
-                        message: format!("builtin {name} requires bogota or a later EVM version"),
+                        message: format!("builtin `{name}` requires bogota or a later EVM version"),
                     });
                 }
                 if !self.is_enabled(index) {
                     return Err(TargetError {
                         code: DiagnosticCode::EVM_INSTRUCTION_PROPOSAL,
                         message: format!(
-                            "builtin {name} requires EIP-{}; use --evm-version {}",
+                            "builtin `{name}` requires EIP-{}; use --evm-version {}",
                             proposal.number,
                             proposal.enabling_target()
                         ),

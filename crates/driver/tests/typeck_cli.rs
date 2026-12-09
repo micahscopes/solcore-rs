@@ -975,7 +975,7 @@ fn cli_selects_evm_proposals_for_both_backends() {
             ("setcodefrom", "result := setcodefrom(119)"),
         ] {
             write_source(body);
-            let diagnostic = format!("error[SC0450]: builtin {builtin} requires bogota");
+            let diagnostic = format!("error[SC0450]: builtin `{builtin}` requires bogota");
             refuse("osaka", 1, &diagnostic);
             refuse("amsterdam", 1, &diagnostic);
         }
@@ -986,7 +986,7 @@ fn cli_selects_evm_proposals_for_both_backends() {
         refuse(
             "bogota",
             1,
-            "error[SC0451]: builtin txtrace requires EIP-7906; use --evm-version bogota+7906",
+            "error[SC0451]: builtin `txtrace` requires EIP-7906; use --evm-version bogota+7906",
         );
         refuse(
             "amsterdam+7906",
@@ -1001,7 +1001,7 @@ fn cli_selects_evm_proposals_for_both_backends() {
         refuse(
             "bogota+7906-7906",
             1,
-            "error[SC0451]: builtin eventdatacopy requires EIP-7906",
+            "error[SC0451]: builtin `eventdatacopy` requires EIP-7906",
         );
 
         write_source("result := setselfdelegate(119)");
@@ -1009,7 +1009,7 @@ fn cli_selects_evm_proposals_for_both_backends() {
         refuse(
             "bogota-7851+8298",
             1,
-            "error[SC0451]: builtin setselfdelegate requires EIP-7851; use --evm-version bogota",
+            "error[SC0451]: builtin `setselfdelegate` requires EIP-7851; use --evm-version bogota",
         );
 
         write_source("result := txparam(8)");
@@ -1017,14 +1017,14 @@ fn cli_selects_evm_proposals_for_both_backends() {
         refuse(
             "bogota-8141-7851",
             1,
-            "error[SC0451]: builtin txparam requires EIP-8141",
+            "error[SC0451]: builtin `txparam` requires EIP-8141",
         );
 
         write_source("result := setcodefrom(119)");
         refuse(
             "bogota",
             1,
-            "error[SC0451]: builtin setcodefrom requires EIP-8298; use --evm-version bogota-7851+8298",
+            "error[SC0451]: builtin `setcodefrom` requires EIP-8298; use --evm-version bogota-7851+8298",
         );
         refuse(
             "bogota+8298",

@@ -2046,7 +2046,7 @@ fn entry_type_after_an_abi_parameter_is_refused(fixture: Fixture<&str>) {
     let diagnostic = &surface.diagnostics[0];
     assert_eq!(
         diagnostic.code.as_deref(),
-        Some(DiagnosticCode::TYPECK_ENTRY_TYPE_PARAMETER_ORDER)
+        Some(DiagnosticCode::TYPECK_CONTRACT_ENTRY_PARAMETER)
     );
     assert!(
         diagnostic

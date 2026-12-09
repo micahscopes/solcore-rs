@@ -37,9 +37,8 @@ edition = "2024"
 rust-version = "1.97.0"
 license = "Apache-2.0"
 
-# Local arrangement: build against the Sonatina worktree that adds
-# the Bogota EVM version and the draft frame and delegation instructions. To be
-# replaced by a rev bump of the pinned Sonatina dependencies above.
+# This Sonatina revision provides the Bogota target and the draft frame and
+# delegation instructions.
 [patch."https://github.com/fe-lang/sonatina"]
 sonatina-codegen = { git = "https://github.com/micahscopes/sonatina", rev = "18a61e4f1f52db618fff178c7332a0622b16155d" }
 sonatina-ir = { git = "https://github.com/micahscopes/sonatina", rev = "18a61e4f1f52db618fff178c7332a0622b16155d" }

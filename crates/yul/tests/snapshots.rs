@@ -1729,7 +1729,7 @@ contract C {
         } else {
             let error = yul.expect_err("SETSELFDELEGATE needs Bogota");
             assert!(
-                error.message().contains("setselfdelegate requires bogota"),
+                error.message().contains("`setselfdelegate` requires bogota"),
                 "{error}"
             );
         }

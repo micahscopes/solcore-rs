@@ -841,8 +841,8 @@ fn transaction_trace_builtins_lower_with_the_first_argument_as_the_first_operand
 #[test]
 fn transaction_trace_builtins_require_bogota_and_an_explicit_proposal() {
     for (fork, expected) in [
-        (EvmVersion::Osaka, "txtrace requires bogota"),
-        (EvmVersion::Bogota, "txtrace requires EIP-7906"),
+        (EvmVersion::Osaka, "`txtrace` requires bogota"),
+        (EvmVersion::Bogota, "`txtrace` requires EIP-7906"),
     ] {
         let error = try_lower_source_target(TRANSACTION_TRACE, false, fork)
             .err()
@@ -2011,7 +2011,7 @@ fn setselfdelegate_lowers_and_requires_bogota() {
             .err()
             .expect("SETSELFDELEGATE needs Bogota");
         assert!(
-            error.message().contains("setselfdelegate requires bogota"),
+            error.message().contains("`setselfdelegate` requires bogota"),
             "{error}"
         );
     }

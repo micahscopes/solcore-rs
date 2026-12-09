@@ -1,6 +1,6 @@
 use hir::{
     anchor::DefId,
-    ast::item::{ContractDef, ContractItem, FuncKind, Item, Module},
+    ast::{function::{FuncParam, FuncSig}, item::{ContractDef, ContractItem, FuncKind, Item, Module}},
     diag::{Diagnostic, DiagnosticCode, LabelSpan},
     nameres as hir_nameres,
     span::Spanned,
@@ -18,7 +18,7 @@ use super::{
     dispatch_abi::{MethodParts, constructor_abi_roots, is_method_args_sig, method_abi_roots},
     helpers::{
         find_contract_by_def, function_type_vars, ident_text, lower_normalized_function,
-        param_names, resolve_contract_item_types, type_var_bindings,
+        resolve_contract_item_types, type_var_bindings,
     },
     std_abi::{AbiClass, StdAbiType},
 };
@@ -194,7 +194,7 @@ pub fn module_contract_diagnostics<'db>(db: &'db dyn Db, module: Module<'db>) ->
                         | "SC0233"
                         | "SC0235"
                         | "SC0236"
-                        | DiagnosticCode::TYPECK_ENTRY_TYPE_PARAMETER_ORDER
+                        | DiagnosticCode::TYPECK_CONTRACT_ENTRY_PARAMETER
                 )
             )
         })
@@ -717,12 +717,11 @@ fn contract_dispatch_surface_with_resolutions<'db>(
                 let method_name = ident_text(db, &sig.name);
                 // Entry types are supplied by the dispatch library, not by the
                 // caller: they are not part of the ABI.
-                let (abi_names, abi_tys) = abi_parameters(
+                let (abi_names, abi_tys) = split_entry_parameters(
                     db,
-                    &param_names(db, sig.params.atom()),
+                    sig,
                     &lowered.params,
                     EntryOwner::Method(&method_name),
-                    sig.span,
                     &mut diagnostics,
                 );
                 let inputs = abi_params(
@@ -776,12 +775,11 @@ fn contract_dispatch_surface_with_resolutions<'db>(
                     function,
                     &type_vars,
                 );
-                let (abi_names, abi_tys) = abi_parameters(
+                let (abi_names, abi_tys) = split_entry_parameters(
                     db,
-                    &param_names(db, sig.params.atom()),
+                    sig,
                     &lowered.params,
                     EntryOwner::Constructor,
-                    sig.span,
                     &mut constructor_abi_diagnostics,
                 );
                 let inputs = abi_params(
@@ -815,12 +813,11 @@ fn contract_dispatch_surface_with_resolutions<'db>(
                     function,
                     &type_vars,
                 );
-                let (abi_names, abi_tys) = abi_parameters(
+                let (abi_names, abi_tys) = split_entry_parameters(
                     db,
-                    &param_names(db, sig.params.atom()),
+                    sig,
                     &lowered.params,
                     EntryOwner::Fallback,
-                    sig.span,
                     &mut diagnostics,
                 );
                 let inputs = abi_params(
@@ -915,19 +912,24 @@ enum EntryOwner<'a> {
 /// library. A public method takes them first, and they are left out of its ABI.
 /// An entry type after an ABI parameter is reported and left out as well; a
 /// constructor or fallback cannot take one.
-fn abi_parameters<'db>(
+fn split_entry_parameters<'db>(
     db: &'db dyn Db,
-    names: &[String],
+    sig: &FuncSig<'db>,
     tys: &[Ty<'db>],
     owner: EntryOwner<'_>,
-    span: hir::span::Span<'db>,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> (Vec<String>, Vec<Ty<'db>>) {
     let mut abi_names = Vec::new();
     let mut abi_tys = Vec::new();
     let mut abi_started = false;
-    for (index, ty) in tys.iter().enumerate() {
-        let name = names.get(index).cloned().unwrap_or_default();
+    let mut params = sig.params.atom().iter().filter_map(|param| match param {
+        FuncParam::Typed { name, .. } | FuncParam::Untyped { name, .. } => {
+            Some((ident_text(db, name), param.span(db)))
+        }
+        FuncParam::Error { .. } => None,
+    });
+    for ty in tys {
+        let (name, span) = params.next().unwrap_or_else(|| (String::new(), sig.span));
         if is_entry_type(db, *ty) {
             match owner {
                 EntryOwner::Method(_) if !abi_started => {}
@@ -960,7 +962,7 @@ fn contract_diag_entry_type_parameter<'db>(
         }
     };
     Diagnostic::error(message)
-        .with_code(DiagnosticCode::TYPECK_ENTRY_TYPE_PARAMETER_ORDER)
+        .with_code(DiagnosticCode::TYPECK_CONTRACT_ENTRY_PARAMETER)
         .with_primary_label(db, span, Some("entry-type parameter"))
 }
 
