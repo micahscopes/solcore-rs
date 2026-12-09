@@ -11,7 +11,8 @@ import {
     frameParamMode,
     frameModeVerify,
     leanSphincsVerifier,
-    txParamSigHash
+    txParamSigHash,
+    entryPoint
 } from std.eip8141;
 
 contract LeanAccount {
@@ -22,7 +23,7 @@ contract LeanAccount {
     }
 
     fallback() payable {
-        if (msgSender() == address(0xaa)) {
+        if (msgSender() == entryPoint()) {
             let current = txparam(txParamCurrentFrameIndex());
             if (frameparam(current, frameParamMode()) == frameModeVerify()) {
                 if (hasclaim(Typedef.rep(leanSphincsVerifier()), Typedef.rep(key), txparam(txParamSigHash())) == 0) {

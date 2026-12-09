@@ -4,6 +4,7 @@ import * from std;
 import * from std.dispatch;
 import * from std.delivery;
 import * from std.frame;
+import { frameModeVerify, frameModeDefault, frameModeProof, approveExecutionAndPayment, approveExecution, approvePayment } from std.eip8141;
 
 // The revert data of the entry errors and the delivery of a Verdict, through
 // the dispatcher. A frame instruction cannot run here (Osaka), so the contexts
@@ -21,14 +22,14 @@ contract FrameEntry {
     // WrongMode(1, 0): the frame was a DEFAULT frame.
     // #[() -> revert(0x7b44194a00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000)]
     function wrongModeDefault() public returns (uint256) {
-        revertWrongMode(1, 0);
+        revertWrongMode(frameModeVerify(), frameModeDefault());
         return 0;
     }
 
     // WrongMode(1, 3): the frame was a PROOF frame.
     // #[() -> revert(0x7b44194a00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000003)]
     function wrongModeProof() public returns (uint256) {
-        revertWrongMode(1, 3);
+        revertWrongMode(frameModeVerify(), frameModeProof());
         return 0;
     }
 
@@ -42,14 +43,14 @@ contract FrameEntry {
     // Rejected(3, 0): both scopes requested, nothing granted.
     // #[() -> revert(0x5303d32700000000000000000000000000000000000000000000000000000000000000030000000000000000000000000000000000000000000000000000000000000000)]
     function rejectedBothNone() public returns (uint256) {
-        revertRejected(3, 0);
+        revertRejected(approveExecutionAndPayment(), 0);
         return 0;
     }
 
     // Rejected(2, 1): execution requested, only payment granted.
     // #[() -> revert(0x5303d32700000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000001)]
     function rejectedExecutionPayment() public returns (uint256) {
-        revertRejected(2, 1);
+        revertRejected(approveExecution(), approvePayment());
         return 0;
     }
 

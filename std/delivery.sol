@@ -1,6 +1,7 @@
 pragma solcore;
 
 import * from std;
+import { approveExecution, approvePayment } from std.eip8141;
 import { stop, mstore, revert_ } from std.opcodes;
 
 export {
@@ -114,7 +115,7 @@ impl Eq<Grant> {
 function scopeWord(g: Grant) returns (word) {
     match (g) {
         case Grant(e, p) {
-            return frombool(e) * 2 + frombool(p);
+            return frombool(e) * approveExecution() + frombool(p) * approvePayment();
         }
     }
 }
@@ -122,7 +123,7 @@ function scopeWord(g: Grant) returns (word) {
 // The grant of a scope word: bit 1 is execution, bit 0 payment. Higher bits
 // are ignored (FRAMEPARAM 0x06 never sets them).
 function grantFromScope(w: word) returns (Grant) {
-    return Grant(tobool((w >> 1) & 1), tobool(w & 1));
+    return Grant(tobool(w & approveExecution()), tobool(w & approvePayment()));
 }
 
 // Whether `g` holds every scope of `r`.
@@ -207,6 +208,13 @@ function deliverVerdict(v: Verdict) returns (()) {
 // Selectors are keccak256 of the signature; a two-word error is laid out as
 // selector ++ word ++ word.
 
+function revertWithTwoWords(selector: word, first: word, second: word) returns (()) {
+    mstore(0, selector);
+    mstore(32, first);
+    mstore(64, second);
+    revert_(28, 68);
+}
+
 // NotInFrame()
 function revertNotInFrame() returns (()) {
     revertWithError(Error(0x4c826f1c));
@@ -214,10 +222,7 @@ function revertNotInFrame() returns (()) {
 
 // WrongMode(uint256,uint256)
 function revertWrongMode(expected: word, actual: word) returns (()) {
-    mstore(0, 0x7b44194a);
-    mstore(32, expected);
-    mstore(64, actual);
-    revert_(28, 68);
+    revertWithTwoWords(0x7b44194a, expected, actual);
 }
 
 // ShapeMismatch()
@@ -227,10 +232,7 @@ function revertShapeMismatch() returns (()) {
 
 // Rejected(uint256,uint256)
 function revertRejected(requested: word, granted: word) returns (()) {
-    mstore(0, 0x5303d327);
-    mstore(32, requested);
-    mstore(64, granted);
-    revert_(28, 68);
+    revertWithTwoWords(0x5303d327, requested, granted);
 }
 
 // NotSelfCall()

@@ -643,6 +643,31 @@ contract StorageContract {
     insta::assert_snapshot!("source_storage_ir", ir);
 }
 
+const OP_CALLER: u8 = 0x33;
+const OP_PUSH1: u8 = 0x60;
+const OP_PUSH32: u8 = 0x7f;
+const OP_SETSELFDELEGATE: u8 = 0xa7;
+const OP_APPROVE: u8 = 0xaa;
+const OP_TXPARAM: u8 = 0xb0;
+const OP_FRAMEDATALOAD: u8 = 0xb1;
+const OP_FRAMEPARAM: u8 = 0xb3;
+const OP_HASCLAIM: u8 = 0xb4;
+const OP_TXTRACE: u8 = 0xb6;
+const OP_EVENTDATACOPY: u8 = 0xb7;
+
+fn opcode_offsets(bytes: &[u8]) -> impl Iterator<Item = (usize, u8)> {
+    let mut offset = 0;
+    std::iter::from_fn(move || {
+        let opcode = *bytes.get(offset)?;
+        let start = offset;
+        offset += 1;
+        if (OP_PUSH1..=OP_PUSH32).contains(&opcode) {
+            offset += usize::from(opcode - OP_PUSH1 + 1);
+        }
+        Some((start, opcode))
+    })
+}
+
 const FRAME_VALIDATOR: &str =
     include_str!("../../test-utils/tests/fixtures/frame_tx/frame_validator.sol");
 
@@ -673,9 +698,13 @@ fn frame_transaction_validator_lowers_to_bogota_instructions() {
 fn frame_transaction_validator_compiles_for_bogota_only() {
     let (bogota, _) = lower_source_for(FRAME_VALIDATOR, EvmVersion::Bogota);
     let bytes = compile_section_bytes(bogota, OptLevel::O0, "runtime");
-    for (opcode, name) in [(0xb0, "TXPARAM"), (0xb4, "HASCLAIM"), (0xaa, "APPROVE")] {
+    for (opcode, name) in [
+        (OP_TXPARAM, "TXPARAM"),
+        (OP_HASCLAIM, "HASCLAIM"),
+        (OP_APPROVE, "APPROVE"),
+    ] {
         assert!(
-            bytes.contains(&opcode),
+            opcode_offsets(&bytes).any(|(_, actual)| actual == opcode),
             "{name} (0x{opcode:02x}) missing from {bytes:02x?}"
         );
     }
@@ -699,14 +728,14 @@ fn frame_account_sample_compiles_to_bogota_runtime() {
         let bytes = compile_section_bytes(module, opt_level, "runtime");
         // TXPARAM, FRAMEDATALOAD, FRAMEPARAM, HASCLAIM and APPROVE.
         for (opcode, name) in [
-            (0xb0, "TXPARAM"),
-            (0xb1, "FRAMEDATALOAD"),
-            (0xb3, "FRAMEPARAM"),
-            (0xb4, "HASCLAIM"),
-            (0xaa, "APPROVE"),
+            (OP_TXPARAM, "TXPARAM"),
+            (OP_FRAMEDATALOAD, "FRAMEDATALOAD"),
+            (OP_FRAMEPARAM, "FRAMEPARAM"),
+            (OP_HASCLAIM, "HASCLAIM"),
+            (OP_APPROVE, "APPROVE"),
         ] {
             assert!(
-                bytes.contains(&opcode),
+                opcode_offsets(&bytes).any(|(_, actual)| actual == opcode),
                 "{opt_level:?}: {name} (0x{opcode:02x}) missing from {}",
                 encode_hex(&bytes)
             );
@@ -759,16 +788,24 @@ fn transaction_trace_builtins_lower_with_the_first_argument_as_the_first_operand
     // on top when the opcode runs.
     let bytes = compile_section_bytes(module, OptLevel::O0, "runtime");
     for (sequence, name) in [
-        (&[0x60, 9, 0x60, 7, 0xb6][..], "TXTRACE"),
+        (&[OP_PUSH1, 9, OP_PUSH1, 7, OP_TXTRACE][..], "TXTRACE"),
         (
-            &[0x60, 4, 0x60, 3, 0x60, 2, 0x60, 1, 0xb7][..],
+            &[
+                OP_PUSH1,
+                4,
+                OP_PUSH1,
+                3,
+                OP_PUSH1,
+                2,
+                OP_PUSH1,
+                1,
+                OP_EVENTDATACOPY,
+            ][..],
             "EVENTDATACOPY",
         ),
     ] {
         assert!(
-            bytes
-                .windows(sequence.len())
-                .any(|window| window == sequence),
+            opcode_offsets(&bytes).any(|(offset, _)| bytes[offset..].starts_with(sequence)),
             "{name} sequence {sequence:02x?} missing from {bytes:02x?}"
         );
     }
@@ -801,9 +838,9 @@ fn transaction_trace_wrappers_lower_to_bogota_instructions() {
     assert!(ir.contains("evm_tx_trace "), "{ir}");
     assert!(ir.contains("evm_event_data_copy "), "{ir}");
     let bytes = compile_section_bytes(module, OptLevel::O0, "runtime");
-    for (opcode, name) in [(0xb6, "TXTRACE"), (0xb7, "EVENTDATACOPY")] {
+    for (opcode, name) in [(OP_TXTRACE, "TXTRACE"), (OP_EVENTDATACOPY, "EVENTDATACOPY")] {
         assert!(
-            bytes.contains(&opcode),
+            opcode_offsets(&bytes).any(|(_, actual)| actual == opcode),
             "{name} (0x{opcode:02x}) missing from {bytes:02x?}"
         );
     }
@@ -1715,14 +1752,14 @@ fn pq_wallet_compiles_to_bogota_runtime() {
         let bytes = compile_section_bytes(module, opt_level, "runtime");
         // CALLER, TXPARAM, FRAMEPARAM, HASCLAIM and APPROVE.
         for (opcode, name) in [
-            (0x33, "CALLER"),
-            (0xb0, "TXPARAM"),
-            (0xb3, "FRAMEPARAM"),
-            (0xb4, "HASCLAIM"),
-            (0xaa, "APPROVE"),
+            (OP_CALLER, "CALLER"),
+            (OP_TXPARAM, "TXPARAM"),
+            (OP_FRAMEPARAM, "FRAMEPARAM"),
+            (OP_HASCLAIM, "HASCLAIM"),
+            (OP_APPROVE, "APPROVE"),
         ] {
             assert!(
-                bytes.contains(&opcode),
+                opcode_offsets(&bytes).any(|(_, actual)| actual == opcode),
                 "{opt_level:?}: {name} (0x{opcode:02x}) missing from {}",
                 encode_hex(&bytes)
             );
@@ -1843,7 +1880,10 @@ fn setselfdelegate_lowers_and_requires_bogota() {
     let (module, ir) = lower_source_target(source, true, EvmVersion::Bogota);
     assert!(ir.contains("evm_set_self_delegate "), "{ir}");
     let bytes = compile_section_bytes(module, OptLevel::O0, "runtime");
-    assert!(bytes.contains(&0xa7), "{bytes:02x?}");
+    assert!(
+        opcode_offsets(&bytes).any(|(_, opcode)| opcode == OP_SETSELFDELEGATE),
+        "{bytes:02x?}"
+    );
     for fork in [EvmVersion::Osaka, EvmVersion::Amsterdam] {
         let error = try_lower_source_target(source, true, fork)
             .err()

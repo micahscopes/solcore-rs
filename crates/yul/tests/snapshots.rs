@@ -1211,8 +1211,11 @@ fn transaction_trace_wrappers_are_emitted_through_verbatim() {
 
     assert!(yul.contains("verbatim_2i_1o(hex\"b6\", "), "{yul}");
     assert!(yul.contains("verbatim_4i_0o(hex\"b7\", "), "{yul}");
-    // `txTraceEventDataLength()` is 0x18; literals print in decimal.
-    assert!(yul.contains("(24, 0)"), "{yul}");
+    const TX_TRACE_EVENT_DATA_LEN: u8 = 0x18;
+    assert!(
+        yul.contains(&format!("({TX_TRACE_EVENT_DATA_LEN}, 0)")),
+        "{yul}"
+    );
 }
 
 fn render_source(name: &str, src: &str) -> String {

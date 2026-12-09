@@ -4,6 +4,7 @@ import * from std;
 import * from std.dispatch;
 import * from std.delivery;
 import * from std.frame;
+import { leanSphincsVerifier } from std.eip8141;
 
 // A fake transaction: (signature hash, the one key whose claim it proves).
 enum FakeTx {
@@ -69,7 +70,7 @@ impl TxView<FakeTx> {
     function hasClaim(ctx: FakeTx, claim: Claim) returns (bool) {
         match (ctx) {
             case FakeTx(h, key) {
-                if (claimVerifier(claim) == address(0x81a3)) {
+                if (claimVerifier(claim) == leanSphincsVerifier()) {
                     if (claimKey(claim) == key) {
                         return fakeMessage(ctx, claimMsg(claim)) == h;
                     }
@@ -86,33 +87,26 @@ function ownerSigned<c>(tx: c, pk: SphincsKey) returns (bool) where c: TxView {
     return proves(tx, @LeanSphincs, pk, Msg.SigHash);
 }
 
-function verdict(ok: bool) returns (uint256) {
-    if (ok) {
-        return 1;
-    }
-    return 0;
-}
-
 contract PolicyTest {
     // #[() -> 1]
     function ownerKeyApproves() public returns (uint256) {
-        return verdict(ownerSigned(FakeTx(bytes32(1), bytes32(7)), SphincsKey(bytes32(7))));
+        return uint256(frombool(ownerSigned(FakeTx(bytes32(1), bytes32(7)), SphincsKey(bytes32(7)))));
     }
 
     // #[() -> 0]
     function otherKeyDoesNot() public returns (uint256) {
-        return verdict(ownerSigned(FakeTx(bytes32(1), bytes32(7)), SphincsKey(bytes32(8))));
+        return uint256(frombool(ownerSigned(FakeTx(bytes32(1), bytes32(7)), SphincsKey(bytes32(8)))));
     }
 
     // #[() -> 1]
     function explicitHashIsTheSameClaim() public returns (uint256) {
         let f: FakeTx = FakeTx(bytes32(1), bytes32(7));
-        return verdict(proves(f, @LeanSphincs, SphincsKey(bytes32(7)), Msg.Explicit(bytes32(1))));
+        return uint256(frombool(proves(f, @LeanSphincs, SphincsKey(bytes32(7)), Msg.Explicit(bytes32(1)))));
     }
 
     // #[() -> 0]
     function zeroIsNotTheSignatureHash() public returns (uint256) {
         let f: FakeTx = FakeTx(bytes32(1), bytes32(7));
-        return verdict(proves(f, @LeanSphincs, SphincsKey(bytes32(7)), Msg.Explicit(bytes32(0))));
+        return uint256(frombool(proves(f, @LeanSphincs, SphincsKey(bytes32(7)), Msg.Explicit(bytes32(0)))));
     }
 }

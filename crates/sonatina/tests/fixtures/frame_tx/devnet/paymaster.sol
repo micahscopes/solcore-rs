@@ -3,7 +3,7 @@ pragma solcore;
 import * from std;
 import * from std.dispatch;
 import { call, gas, calldatasize, log2, mstore, revert_, timestamp, txparam, hasclaim } from std.opcodes;
-import { txParamSigHash } from std.eip8141;
+import { txParamSigHash, entryPoint, approvePayment } from std.eip8141;
 
 contract Paymaster {
     signer: address;
@@ -23,12 +23,13 @@ contract Paymaster {
             revert_(0, 0);
         }
         if (msgValue() == 0) {
-            if (msgSender() != address(0xaa)) {
+            if (msgSender() != entryPoint()) {
                 revert_(0, 0);
             }
             require(tobool(hasclaim(Typedef.rep(verifier), Typedef.rep(signer), txparam(txParamSigHash()))), Error(0x09bde339)); // InvalidProof()
+            let scope: word = approvePayment();
             assembly {
-                approve(0, 0, 1)
+                approve(0, 0, scope)
             }
         }
     }
@@ -60,14 +61,14 @@ contract Paymaster {
     function requestWithdrawal(to: address, amount: uint256) public {
         require(msgSender() == signer, Error(0x30cd7471)); // NotOwner()
         require(to != address(0), Error(0xd92e233d)); // ZeroAddress()
-        let readyAt: uint256 = uint256(timestamp()) + 43200;
+        let readyAt: uint256 = uint256(timestamp()) + WITHDRAWAL_DELAY();
         pendingTo = to;
         pendingAmount = amount;
         pendingReadyAt = readyAt;
         // WithdrawalRequested(address,uint256,uint256), with the destination indexed.
         mstore(0, Typedef.rep(amount));
         mstore(32, Typedef.rep(readyAt));
-        log2(0, 64, 0x24b91f4f47caf44230a57777a9be744924e82bf666f2d5702faf97df35e60f9f, Typedef.rep(to));
+        log2(0, 64, keccakLit("WithdrawalRequested(address,uint256,uint256)"), Typedef.rep(to));
     }
 
     function executeWithdrawal() public {
@@ -83,6 +84,6 @@ contract Paymaster {
         require(call(gas(), Typedef.rep(to), Typedef.rep(amount), 0, 0, 0, 0) != 0, Error(0x90b8ec18)); // TransferFailed()
         // WithdrawalExecuted(address,uint256), with the destination indexed.
         mstore(0, Typedef.rep(amount));
-        log2(0, 32, 0x1131c2afe9ce72c59360d085f89bfdd088fcf4a3c93eec6cc5ff42f5d6b0801f, Typedef.rep(to));
+        log2(0, 32, keccakLit("WithdrawalExecuted(address,uint256)"), Typedef.rep(to));
     }
 }

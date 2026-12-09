@@ -244,15 +244,13 @@ default impl<name, args, rets, fn> ExecMethod<Method<name, Payable, args, rets, 
 
 // A method returning a Grant: its arguments carry the requested scope
 // (GrantContext), and the Grant leaves the frame by APPROVE or a Rejected
-// revert. The decoding lines are those of do_exec.
+// revert.
 impl<name, args, fn> ExecMethod<Method<name, NonPayable, args, Grant, fn>> where fn: invokable<args, Grant>, args: ABIAttribs, args: GrantContext, ABIDecoder<args, CalldataWordReader>: ABIDecode<args> {
     function exec(m: Method<name, NonPayable, args, Grant, fn>) returns (()) {
         match (m) {
             case Method(pnm, ppayability, pargs, prets, fn) {
                 MethodLevelCallvalueCheck.checkCallvalue(@NonPayable);
-                require(calldatasize() >= (ABIAttribs.headSize(pargs) + 4), Error(0x08638556));
-                let ptr: calldata<bytes> = calldata(4);
-                let a: args = abi_decode(ptr, pargs, @CalldataWordReader);
+                let a: args = decode_calldata_args(pargs);
                 let g: Grant = fn(a);
                 deliverGrant(a, g);
             }
@@ -267,9 +265,7 @@ impl<name, args, fn> ExecMethod<Method<name, NonPayable, args, Verdict, fn>> whe
         match (m) {
             case Method(pnm, ppayability, pargs, prets, fn) {
                 MethodLevelCallvalueCheck.checkCallvalue(@NonPayable);
-                require(calldatasize() >= (ABIAttribs.headSize(pargs) + 4), Error(0x08638556));
-                let ptr: calldata<bytes> = calldata(4);
-                let a: args = abi_decode(ptr, pargs, @CalldataWordReader);
+                let a: args = decode_calldata_args(pargs);
                 let v: Verdict = fn(a);
                 deliverVerdict(v);
             }
@@ -294,15 +290,14 @@ impl<payability, fn> ExecMethod<Fallback<payability, (), (), fn>> where fn: invo
     }
 }
 
-function do_exec<args, rets, fn>(pargs: Proxy<args>, prets: Proxy<rets>, fn: fn) returns (()) where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
-    // check we have enough calldata for the head of args
+function decode_calldata_args<args>(pargs: Proxy<args>) returns (args) where args: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args> {
     require(calldatasize() >= (ABIAttribs.headSize(pargs) + 4), Error(0x08638556)); // ABIInputTruncated()
-
-    // abi decode args from calldata
     let ptr: calldata<bytes> = calldata(4);
+    return abi_decode(ptr, pargs, @CalldataWordReader);
+}
 
-    // TODO: this needs entirely too many type annotations
-    let args: args = abi_decode(ptr, pargs, @CalldataWordReader);
+function do_exec<args, rets, fn>(pargs: Proxy<args>, prets: Proxy<rets>, fn: fn) returns (()) where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
+    let args: args = decode_calldata_args(pargs);
 
     // call fn with args
     // TODO: why are type annotations needed here?

@@ -10,6 +10,7 @@ use hir::{
 pub use sonatina_triple::EvmVersion;
 
 pub struct Opcode {
+    name: &'static str,
     pub byte: u8,
     pub inputs: usize,
     pub outputs: usize,
@@ -18,18 +19,30 @@ pub struct Opcode {
 struct Proposal {
     number: u16,
     default: bool,
-    opcodes: &'static [(&'static str, Opcode)],
+    opcodes: &'static [Opcode],
 }
 
-const fn op(name: &'static str, byte: u8, inputs: usize, outputs: usize) -> (&'static str, Opcode) {
-    (
+const fn op(name: &'static str, byte: u8, inputs: usize, outputs: usize) -> Opcode {
+    Opcode {
         name,
-        Opcode {
-            byte,
-            inputs,
-            outputs,
-        },
-    )
+        byte,
+        inputs,
+        outputs,
+    }
+}
+
+fn find_proposal_opcode(name: &str) -> Option<(usize, &'static Proposal, &'static Opcode)> {
+    PROPOSALS.iter().enumerate().find_map(|(index, proposal)| {
+        proposal
+            .opcodes
+            .iter()
+            .find(|opcode| opcode.name == name)
+            .map(|opcode| (index, proposal, opcode))
+    })
+}
+
+pub fn is_proposal_builtin(name: &str) -> bool {
+    find_proposal_opcode(name).is_some()
 }
 
 // Keep the default proposals first, so a conflict names the added proposal first.
@@ -82,11 +95,11 @@ const _: () = assert!(PROPOSALS.len() <= u16::BITS as usize);
 
 impl Proposal {
     fn shared_byte(&self, other: &Self) -> Option<u8> {
-        self.opcodes.iter().find_map(|(_, opcode)| {
+        self.opcodes.iter().find_map(|opcode| {
             other
                 .opcodes
                 .iter()
-                .any(|(_, other)| other.byte == opcode.byte)
+                .any(|other| other.byte == opcode.byte)
                 .then_some(opcode.byte)
         })
     }
@@ -219,32 +232,26 @@ impl EvmTarget {
 
     /// Checks a draft builtin's availability and returns its opcode metadata.
     pub fn proposal_opcode(self, name: &str) -> Result<Option<&'static Opcode>, TargetError> {
-        for (index, proposal) in PROPOSALS.iter().enumerate() {
-            if let Some((_, opcode)) = proposal
-                .opcodes
-                .iter()
-                .find(|(builtin, _)| *builtin == name)
-            {
-                if self.fork < EvmVersion::Bogota {
-                    return Err(TargetError {
-                        code: DiagnosticCode::EVM_INSTRUCTION_FORK,
-                        message: format!("builtin `{name}` requires bogota or a later EVM version"),
-                    });
-                }
-                if !self.is_enabled(index) {
-                    return Err(TargetError {
-                        code: DiagnosticCode::EVM_INSTRUCTION_PROPOSAL,
-                        message: format!(
-                            "builtin `{name}` requires EIP-{}; use --evm-version {}",
-                            proposal.number,
-                            proposal.enabling_target()
-                        ),
-                    });
-                }
-                return Ok(Some(opcode));
-            }
+        let Some((index, proposal, opcode)) = find_proposal_opcode(name) else {
+            return Ok(None);
+        };
+        if self.fork < EvmVersion::Bogota {
+            return Err(TargetError {
+                code: DiagnosticCode::EVM_INSTRUCTION_FORK,
+                message: format!("builtin `{name}` requires bogota or a later EVM version"),
+            });
         }
-        Ok(None)
+        if !self.is_enabled(index) {
+            return Err(TargetError {
+                code: DiagnosticCode::EVM_INSTRUCTION_PROPOSAL,
+                message: format!(
+                    "builtin `{name}` requires EIP-{}; use --evm-version {}",
+                    proposal.number,
+                    proposal.enabling_target()
+                ),
+            });
+        }
+        Ok(Some(opcode))
     }
 }
 

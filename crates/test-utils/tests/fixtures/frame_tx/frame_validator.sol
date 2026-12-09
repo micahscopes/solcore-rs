@@ -1,15 +1,16 @@
 pragma solcore;
 import * from std;
 import { txparam, hasclaim } from std.opcodes;
-import { txParamSigHash, secp256k1Verifier } from std.eip8141;
+import { txParamSigHash, secp256k1Verifier, approveExecutionAndPayment } from std.eip8141;
 
 contract FrameValidator {
     key: bytes32;
 
     function validate() returns (word) {
         if (tobool(hasclaim(Typedef.rep(secp256k1Verifier()), Typedef.rep(key), txparam(txParamSigHash())))) {
+            let scope: word = approveExecutionAndPayment();
             assembly {
-                approve(0, 0, 3)
+                approve(0, 0, scope)
             }
         }
         assembly {

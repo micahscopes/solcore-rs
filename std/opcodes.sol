@@ -704,49 +704,49 @@ function selfdestruct(a: word) returns (()) {
 }
 
 // EIP-8141 (frame transactions) is enabled by `--evm-version bogota`.
-function txparam(a: word) returns (word) {
+function txparam(selector: word) returns (word) {
     let res;
     assembly {
-        res := txparam(a)
+        res := txparam(selector)
     }
     return res;
 }
 
-function framedataload(a: word, b: word) returns (word) {
+function framedataload(dataOffset: word, frameIndex: word) returns (word) {
     let res;
     assembly {
-        res := framedataload(a, b)
+        res := framedataload(dataOffset, frameIndex)
     }
     return res;
 }
 
-function framedatacopy(a: word, b: word, c: word, d: word) returns (()) {
+function framedatacopy(memOffset: word, dataOffset: word, length: word, frameIndex: word) returns (()) {
     assembly {
-        framedatacopy(a, b, c, d)
+        framedatacopy(memOffset, dataOffset, length, frameIndex)
     }
 }
 
-function frameparam(a: word, b: word) returns (word) {
+function frameparam(frameIndex: word, selector: word) returns (word) {
     let res;
     assembly {
-        res := frameparam(a, b)
+        res := frameparam(frameIndex, selector)
     }
     return res;
 }
 
-function hasclaim(a: word, b: word, c: word) returns (word) {
+function hasclaim(verifier: word, key: word, digest: word) returns (word) {
     let res;
     assembly {
-        res := hasclaim(a, b, c)
+        res := hasclaim(verifier, key, digest)
     }
     return res;
 }
 
 // EIP-8298 requires `--evm-version bogota-7851+8298`.
-function setcodefrom(a: word) returns (word) {
+function setcodefrom(source: word) returns (word) {
     let res;
     assembly {
-        res := setcodefrom(a)
+        res := setcodefrom(source)
     }
     return res;
 }

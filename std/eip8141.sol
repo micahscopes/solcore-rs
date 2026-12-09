@@ -35,7 +35,10 @@ export {
     entryPoint,
     secp256k1Verifier,
     p256Verifier,
-    leanSphincsVerifier
+    leanSphincsVerifier,
+    secp256k1ProofLength,
+    p256ProofLength,
+    leanSphincsProofLength
 };
 
 // --- EIP-8141 (frame transactions) ---
@@ -158,4 +161,15 @@ function p256Verifier() returns (address) {
 // LEANSPHINCS_VERIFIER (provisional).
 function leanSphincsVerifier() returns (address) {
     return address(0x81a3);
+}
+
+// --- Verifier proof lengths ---
+function secp256k1ProofLength() returns (uint256) {
+    return 65;
+}
+function p256ProofLength() returns (uint256) {
+    return 128;
+}
+function leanSphincsProofLength() returns (uint256) {
+    return 7740;
 }

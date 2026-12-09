@@ -22,6 +22,7 @@ import {
     frameModeVerify,
     secp256k1Verifier,
     txParamSigHash,
+    approveExecutionAndPayment,
     txParamFrameCount
 } from std.eip8141;
 
@@ -33,8 +34,9 @@ contract SolcoreFrameAccount {
         let current: word = txparam(txParamCurrentFrameIndex());
         if (frameparam(current, frameParamMode()) == frameModeVerify()) {
             if (tobool(hasclaim(Typedef.rep(secp256k1Verifier()), 0x7e5f4552091a69125d5dfcb7b8c2659029395bdf, txparam(txParamSigHash())))) {
+                let scope: word = approveExecutionAndPayment();
                 assembly {
-                    approve(0, 0, 3)
+                    approve(0, 0, scope)
                 }
             }
         }

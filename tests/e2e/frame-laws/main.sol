@@ -5,6 +5,7 @@ import * from std.dispatch;
 import * from std.delivery;
 import { frameModeAssert } from std.eip7906;
 import * from std.frame;
+import { leanSphincsVerifier, p256Verifier, secp256k1Verifier } from std.eip8141;
 
 // The laws of grants, verdicts, claims and shapes (frame transaction library).
 // Nothing here executes a frame instruction: shapes are matched against a fake
@@ -17,10 +18,34 @@ enum FakeFrames {
     FakeFrames(word, uint256, uint256)
 }
 
+function ownTestAddress() returns (address) {
+    return address(0xacc0);
+}
+
+function otherTestAddress() returns (address) {
+    return address(0xbeef);
+}
+
+function symbolCount() returns (word) {
+    return 11;
+}
+
+function frameByte(packed: word, index: word) returns (word) {
+    return (packed >> (index * 8)) & 0xff;
+}
+
+function frameByteScope(encoded: word) returns (word) {
+    return (encoded >> 2) & 3;
+}
+
+function frameByteTargetsSelf(encoded: word) returns (bool) {
+    return ((encoded >> 4) & 1) == 1;
+}
+
 function fakeByte(f: FakeFrames, i: uint256) returns (word) {
     match (f) {
         case FakeFrames(packed, _, _) {
-            return (packed >> (Typedef.rep(i) * 8)) & 0xff;
+            return frameByte(packed, Typedef.rep(i));
         }
     }
 }
@@ -56,13 +81,13 @@ impl TxView<FakeFrames> {
         return fakeByte(ctx, i) & 3;
     }
     function frameTarget(ctx: FakeFrames, i: uint256) returns (address) {
-        if (((fakeByte(ctx, i) >> 4) & 1) == 1) {
-            return address(0xacc0);
+        if (frameByteTargetsSelf(fakeByte(ctx, i))) {
+            return ownTestAddress();
         }
-        return address(0xbeef);
+        return otherTestAddress();
     }
     function frameScope(ctx: FakeFrames, i: uint256) returns (word) {
-        return (fakeByte(ctx, i) >> 2) & 3;
+        return frameByteScope(fakeByte(ctx, i));
     }
     function frameValue(ctx: FakeFrames, i: uint256) returns (uint256) {
         return 0;
@@ -71,18 +96,15 @@ impl TxView<FakeFrames> {
         return 0;
     }
     function thisAddress(ctx: FakeFrames) returns (address) {
-        return address(0xacc0);
+        return ownTestAddress();
     }
     function hasClaim(ctx: FakeFrames, claim: Claim) returns (bool) {
         return false;
     }
 }
 
-function verdict(ok: bool) returns (uint256) {
-    if (ok) {
-        return 1;
-    }
-    return 0;
+function secpTestKey() returns (address) {
+    return address(0x7e5f4552091a69125d5dfcb7b8c2659029395bdf);
 }
 
 // The byte of frame symbol `s` (0 DEFAULT, 1 SENDER, 2 PROOF, then VERIFY with
@@ -136,10 +158,10 @@ function onlyActions(packed: word, n: word, from: word) returns (bool) {
 function refSelfPaid(packed: word, n: word, cur: word) returns (bool) {
     let a: word = leadingProofs(packed, n);
     if (a < n) {
-        let b: word = (packed >> (a * 8)) & 0xff;
+        let b: word = frameByte(packed, a);
         if ((b & 3) == 1) {
-            if (((b >> 2) & 3) == 3) {
-                if (((b >> 4) & 1) == 1) {
+            if (frameByteScope(b) == 3) {
+                if (frameByteTargetsSelf(b)) {
                     if (a == cur) {
                         return onlyActions(packed, n, a + 1);
                     }
@@ -153,14 +175,14 @@ function refSelfPaid(packed: word, n: word, cur: word) returns (bool) {
 function refSponsored(packed: word, n: word, cur: word) returns (bool) {
     let a: word = leadingProofs(packed, n);
     if (a + 1 < n) {
-        let b: word = (packed >> (a * 8)) & 0xff;
+        let b: word = frameByte(packed, a);
         if ((b & 3) == 1) {
-            if (((b >> 2) & 3) == 2) {
+            if (frameByteScope(b) == 2) {
                 if (((b >> 4) & 1) == 1) {
                     if (a == cur) {
-                        let y: word = (packed >> ((a + 1) * 8)) & 0xff;
+                        let y: word = frameByte(packed, a + 1);
                         if ((y & 3) == 1) {
-                            if (((y >> 2) & 3) == 1) {
+                            if (frameByteScope(y) == 1) {
                                 return onlyActions(packed, n, a + 2);
                             }
                         }
@@ -177,13 +199,13 @@ function refSponsored(packed: word, n: word, cur: word) returns (bool) {
 function checkSlice(n: word, first: word, expectedCases: word, expectedSelfPaid: word, expectedSponsored: word) returns (uint256) {
     let total: word = 1;
     for (let i: word = 0; i < n; i += 1) {
-        total = total * 11;
+        total = total * symbolCount();
     }
     // `first` below 11 restricts the lists to those whose frame 0 has that symbol.
     let step: word = 1;
     let start: word = 0;
-    if (first < 11) {
-        step = 11;
+    if (first < symbolCount()) {
+        step = symbolCount();
         start = first;
     }
     let cases: word = 0;
@@ -195,8 +217,8 @@ function checkSlice(n: word, first: word, expectedCases: word, expectedSelfPaid:
         let packed: word = 0;
         let rest: word = x;
         for (let j: word = 0; j < n; j += 1) {
-            packed = packed | (symbolByte(rest % 11) << (j * 8));
-            rest = rest / 11;
+            packed = packed | (symbolByte(rest % symbolCount()) << (j * 8));
+            rest = rest / symbolCount();
         }
         for (let cur: word = 0; cur < n; cur += 1) {
             if (((packed >> (cur * 8)) & 3) == 1) {
@@ -234,7 +256,7 @@ function checkSlice(n: word, first: word, expectedCases: word, expectedSelfPaid:
     if (either != expectedSelfPaid + expectedSponsored) {
         ok = false;
     }
-    return verdict(ok);
+    return uint256(frombool(ok));
 }
 
 // The expected `approvedScope` of Appendix S.3: the requested scope `r` against
@@ -281,7 +303,7 @@ contract FrameLaws {
                 }
             }
         }
-        return verdict(ok);
+        return uint256(frombool(ok));
     }
 
     // G2: join is union.
@@ -297,7 +319,7 @@ contract FrameLaws {
                 }
             }
         }
-        return verdict(ok);
+        return uint256(frombool(ok));
     }
 
     // G3: lattice laws, for all 64 triples.
@@ -348,7 +370,7 @@ contract FrameLaws {
                 }
             }
         }
-        return verdict(ok);
+        return uint256(frombool(ok));
     }
 
     // G4: scope words round-trip; the named grants have the documented words.
@@ -394,7 +416,7 @@ contract FrameLaws {
         if (frombool(covers(grantExecution(), grantBoth())) != 0) {
             ok = false;
         }
-        return verdict(ok);
+        return uint256(frombool(ok));
     }
 
     // D1: the delivery decision against the table.
@@ -408,7 +430,7 @@ contract FrameLaws {
                 }
             }
         }
-        return verdict(ok);
+        return uint256(frombool(ok));
     }
 
     // D2: delivery respects meet.
@@ -428,7 +450,7 @@ contract FrameLaws {
                 }
             }
         }
-        return verdict(ok);
+        return uint256(frombool(ok));
     }
 
     // D3: join is per scope (documented, not a defect).
@@ -444,7 +466,7 @@ contract FrameLaws {
         if (approvedScope(3, grantPayment()) != 0) {
             ok = false;
         }
-        return verdict(ok);
+        return uint256(frombool(ok));
     }
 
     // V1: verdicts conjoin, with `holds(true)` as the identity.
@@ -462,7 +484,7 @@ contract FrameLaws {
                 }
             }
         }
-        return verdict(ok);
+        return uint256(frombool(ok));
     }
 
     // C1: a claim made from a verifier type has that verifier's address, the
@@ -472,7 +494,7 @@ contract FrameLaws {
         let ok: bool = true;
         let k: bytes32 = bytes32(0x1234);
         let c: Claim = claimOf(@LeanSphincs, SphincsKey(k), Msg.SigHash);
-        if (!(claimVerifier(c) == address(0x81a3))) {
+        if (!(claimVerifier(c) == leanSphincsVerifier())) {
             ok = false;
         }
         if (!(claimKey(c) == k)) {
@@ -485,11 +507,11 @@ contract FrameLaws {
                 ok = false;
             }
         }
-        let s: Claim = claimOf(@Secp256k1, address(0x7e5f4552091a69125d5dfcb7b8c2659029395bdf), Msg.Explicit(bytes32(5)));
-        if (!(claimVerifier(s) == address(0x81a1))) {
+        let s: Claim = claimOf(@Secp256k1, secpTestKey(), Msg.Explicit(bytes32(5)));
+        if (!(claimVerifier(s) == secp256k1Verifier())) {
             ok = false;
         }
-        if (!(claimKey(s) == bytes32(0x7e5f4552091a69125d5dfcb7b8c2659029395bdf))) {
+        if (!(claimKey(s) == bytes32(Typedef.rep(secpTestKey())))) {
             ok = false;
         }
         match (claimMsg(s)) {
@@ -503,22 +525,22 @@ contract FrameLaws {
             }
         }
         let p: Claim = claimOf(@P256, p256KeyFromPoint(bytes32(1), bytes32(2)), Msg.SigHash);
-        if (!(claimVerifier(p) == address(0x81a2))) {
+        if (!(claimVerifier(p) == p256Verifier())) {
             ok = false;
         }
-        return verdict(ok);
+        return uint256(frombool(ok));
     }
 
     // S1: shape matching agrees with the reference predicates on every frame
     // list of length 1 and 2, with the match counts of Appendix S.4.
     // #[() -> 1]
     function shapesLength1() public returns (uint256) {
-        return checkSlice(1, 11, 8, 1, 0);
+        return checkSlice(1, symbolCount(), 8, 1, 0);
     }
 
     // #[() -> 1]
     function shapesLength2() public returns (uint256) {
-        return checkSlice(2, 11, 176, 3, 2);
+        return checkSlice(2, symbolCount(), 176, 3, 2);
     }
 
     // Length 3 is split by the symbol of frame 0 so that each call stays within
@@ -590,16 +612,16 @@ contract FrameLaws {
         let sponsored = FakeFrames(0x000519, 3, 0);
         let selfPaidWithAssert = FakeFrames(0x20001d, 3, 0);
         let sponsoredWithAssert = FakeFrames(0x20000519, 4, 0);
-        return verdict(
-            Shape.matches(@SelfPaid, selfPaid) &&
-            Shape.matches(@Sponsored, sponsored) &&
-            Shape.matches(@SelfOrSponsored, selfPaid) &&
-            Shape.matches(@SelfOrSponsored, sponsored) &&
-            !Shape.matches(@SelfPaid, selfPaidWithAssert) &&
-            !Shape.matches(@Sponsored, sponsoredWithAssert) &&
-            !Shape.matches(@SelfOrSponsored, selfPaidWithAssert) &&
-            !Shape.matches(@SelfOrSponsored, sponsoredWithAssert)
-        );
+        return uint256(frombool(
+                Shape.matches(@SelfPaid, selfPaid) &&
+                Shape.matches(@Sponsored, sponsored) &&
+                Shape.matches(@SelfOrSponsored, selfPaid) &&
+                Shape.matches(@SelfOrSponsored, sponsored) &&
+                !Shape.matches(@SelfPaid, selfPaidWithAssert) &&
+                !Shape.matches(@Sponsored, sponsoredWithAssert) &&
+                !Shape.matches(@SelfOrSponsored, selfPaidWithAssert) &&
+                !Shape.matches(@SelfOrSponsored, sponsoredWithAssert)
+            ));
     }
 
     // S2 (positive part): the standard shapes are well formed.
@@ -615,6 +637,6 @@ contract FrameLaws {
         if (Shape.violation(@SelfOrSponsored) != 0) {
             ok = false;
         }
-        return verdict(ok);
+        return uint256(frombool(ok));
     }
 }

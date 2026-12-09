@@ -150,6 +150,12 @@ fn insert_module_source(db: &mut TestDb, key: ModuleKey, path: &str, src: &str) 
     db.sync_inputs();
 }
 
+fn db_with_std(source: &str) -> (TestDb, ModuleKey) {
+    let (mut db, key) = db_with_main(source);
+    insert_real_std_modules(&mut db);
+    (db, key)
+}
+
 fn insert_real_std_modules(db: &mut TestDb) {
     for (logical, path, source) in [
         ("std", "/std/std.sol", include_str!("../../../std/std.sol")),
@@ -2084,9 +2090,7 @@ fn entry_types_get_no_derived_generic(fixture: Fixture<&str>) {
 const PQ_WALLET: &str = include_str!("../../sonatina/tests/fixtures/frame_tx/pq_wallet.sol");
 
 fn pq_wallet_db() -> (TestDb, ModuleKey) {
-    let (mut db, key) = db_with_main(PQ_WALLET);
-    insert_real_std_modules(&mut db);
-    (db, key)
+    db_with_std(PQ_WALLET)
 }
 
 #[test]
@@ -2177,8 +2181,7 @@ fn pq_wallet_abi_json() {
 
 /// The frontend diagnostics of a gallery program that imports `std.frame`.
 fn gallery_diagnostics(src: &str) -> Vec<Diagnostic> {
-    let (mut db, key) = db_with_main(src);
-    insert_real_std_modules(&mut db);
+    let (db, key) = db_with_std(src);
     solcore_hir_ty::collect_frontend_diagnostics(&db, module_id_from_key(&db, &key))
 }
 
@@ -2362,8 +2365,7 @@ type SurfaceMethod = (String, Vec<String>, usize);
 /// library: its diagnostics, and for each method its signature, input names and
 /// output count.
 fn entry_surface(src: &str) -> (Vec<Diagnostic>, Vec<SurfaceMethod>) {
-    let (mut db, key) = db_with_main(src);
-    insert_real_std_modules(&mut db);
+    let (db, key) = db_with_std(src);
     let module = parse_file_to_hir(&db, db.module_files[&key]).module(&db);
     let surface = contract_dispatch_surface(&db, module, contract_named(&db, module, "C"));
     let methods = surface

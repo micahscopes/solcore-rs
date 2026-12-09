@@ -17,9 +17,15 @@ import {
     frameModeSender,
     frameModeProof,
     entryPoint,
+    approvePayment,
+    approveExecution,
+    approveExecutionAndPayment,
     secp256k1Verifier,
     p256Verifier,
-    leanSphincsVerifier
+    leanSphincsVerifier,
+    secp256k1ProofLength,
+    p256ProofLength,
+    leanSphincsProofLength
 } from std.eip8141;
 import * from std.delivery;
 import { MethodArgsSig, SigString } from std.dispatch;
@@ -126,11 +132,15 @@ enum P256Key {
     P256Key(address)
 }
 
+function addressMask() returns (word) {
+    return 0xffffffffffffffffffffffffffffffffffffffff;
+}
+
 function p256KeyFromPoint(qx: bytes32, qy: bytes32) returns (P256Key) {
     mstore(0, Typedef.rep(qx));
     mstore(32, Typedef.rep(qy));
     let h: word = keccak256(0, 64);
-    return P256Key(address(h & 0xffffffffffffffffffffffffffffffffffffffff));
+    return P256Key(address(h & addressMask()));
 }
 
 // A verifier type fixes its address, the type of its keys and its proof length.
@@ -148,7 +158,7 @@ impl Verifier<Secp256k1, address> {
         return bytes32(Typedef.rep(key));
     }
     function proofLength(p: Proxy<Secp256k1>) returns (uint256) {
-        return 65;
+        return secp256k1ProofLength();
     }
 }
 
@@ -164,7 +174,7 @@ impl Verifier<P256, P256Key> {
         }
     }
     function proofLength(p: Proxy<P256>) returns (uint256) {
-        return 128;
+        return p256ProofLength();
     }
 }
 
@@ -180,7 +190,7 @@ impl Verifier<LeanSphincs, SphincsKey> {
         }
     }
     function proofLength(p: Proxy<LeanSphincs>) returns (uint256) {
-        return 7740;
+        return leanSphincsProofLength();
     }
 }
 
@@ -298,11 +308,11 @@ function enterVerify<s>(p: Proxy<s>) returns (Verify<s>) where s: Shape {
     // evaluating that binding panics at compile time, and the compiler reports
     // the binding by name. The first rule broken is the only one that fails.
     let violation: comptime<word> = Shape.violation(@s);
-    let shape_error_0x5301_proof_frames_come_first_then_validation_frames_then_actions: comptime<word> = shapeRule(violation, 0x5301);
-    let shape_error_0x5302_the_handlers_own_frame_is_named_exactly_once: comptime<word> = shapeRule(violation, 0x5302);
-    let shape_error_0x5303_a_scope_is_approved_twice: comptime<word> = shapeRule(violation, 0x5303);
-    let shape_error_0x5304_payment_is_approved_before_execution: comptime<word> = shapeRule(violation, 0x5304);
-    let shape_error_0x5305_the_frames_do_not_approve_both_execution_and_payment: comptime<word> = shapeRule(violation, 0x5305);
+    let shape_error_0x5301_proof_frames_come_first_then_validation_frames_then_actions: comptime<word> = shapeRule(violation, unorderedPhases());
+    let shape_error_0x5302_the_handlers_own_frame_is_named_exactly_once: comptime<word> = shapeRule(violation, wrongHandlerCount());
+    let shape_error_0x5303_a_scope_is_approved_twice: comptime<word> = shapeRule(violation, repeatedApproval());
+    let shape_error_0x5304_payment_is_approved_before_execution: comptime<word> = shapeRule(violation, paymentBeforeExecution());
+    let shape_error_0x5305_the_frames_do_not_approve_both_execution_and_payment: comptime<word> = shapeRule(violation, incompleteApproval());
     if (caller() != Typedef.rep(entryPoint())) {
         revertNotInFrame();
     }
@@ -343,6 +353,18 @@ function inVerifyFrame() returns (bool) {
 
 // --- Shapes ---
 
+function proofPhase() returns (word) {
+    return 0;
+}
+
+function validationPhase() returns (word) {
+    return 1;
+}
+
+function actionPhase() returns (word) {
+    return 2;
+}
+
 // The scopes a VERIFY frame can request.
 enum Exec {}
 enum Pay {}
@@ -354,19 +376,19 @@ trait RequestedScope<r> {
 
 impl RequestedScope<Exec> {
     function scope(p: Proxy<Exec>) returns (word) {
-        return 2;
+        return approveExecution();
     }
 }
 
 impl RequestedScope<Pay> {
     function scope(p: Proxy<Pay>) returns (word) {
-        return 1;
+        return approvePayment();
     }
 }
 
 impl RequestedScope<ExecPay> {
     function scope(p: Proxy<ExecPay>) returns (word) {
-        return 3;
+        return approveExecutionAndPayment();
     }
 }
 
@@ -416,10 +438,10 @@ enum Either<a, b> {}
 
 impl Slot<Proofs> {
     function phaseMin(p: Proxy<Proofs>) returns (word) {
-        return 0;
+        return proofPhase();
     }
     function phaseMax(p: Proxy<Proofs>) returns (word) {
-        return 0;
+        return proofPhase();
     }
     function ordered(p: Proxy<Proofs>) returns (word) {
         return 1;
@@ -443,10 +465,10 @@ impl Slot<Proofs> {
 
 impl<r> Slot<This<r>> where r: RequestedScope {
     function phaseMin(p: Proxy<This<r>>) returns (word) {
-        return 1;
+        return validationPhase();
     }
     function phaseMax(p: Proxy<This<r>>) returns (word) {
-        return 1;
+        return validationPhase();
     }
     function ordered(p: Proxy<This<r>>) returns (word) {
         return 1;
@@ -461,7 +483,7 @@ impl<r> Slot<This<r>> where r: RequestedScope {
         return 0;
     }
     function payBeforeExec(p: Proxy<This<r>>) returns (word) {
-        if (RequestedScope.scope(@r) == 1) {
+        if (RequestedScope.scope(@r) == approvePayment()) {
             return 1;
         }
         return 0;
@@ -482,10 +504,10 @@ impl<r> Slot<This<r>> where r: RequestedScope {
 
 impl Slot<Payer> {
     function phaseMin(p: Proxy<Payer>) returns (word) {
-        return 1;
+        return validationPhase();
     }
     function phaseMax(p: Proxy<Payer>) returns (word) {
-        return 1;
+        return validationPhase();
     }
     function ordered(p: Proxy<Payer>) returns (word) {
         return 1;
@@ -494,7 +516,7 @@ impl Slot<Payer> {
         return 0;
     }
     function approves(p: Proxy<Payer>) returns (word) {
-        return 1;
+        return approvePayment();
     }
     function doubleApproval(p: Proxy<Payer>) returns (word) {
         return 0;
@@ -505,7 +527,7 @@ impl Slot<Payer> {
     function take<c>(p: Proxy<Payer>, ctx: c, at: uint256) returns (uint256) where c: TxView {
         if (frameExists(ctx, at)) {
             if (!isCurrentFrame(ctx, at)) {
-                if (verifyFrameAsks(ctx, at, 1)) {
+                if (verifyFrameAsks(ctx, at, approvePayment())) {
                     return nextFrame(at);
                 }
             }
@@ -516,10 +538,10 @@ impl Slot<Payer> {
 
 impl Slot<Body> {
     function phaseMin(p: Proxy<Body>) returns (word) {
-        return 2;
+        return actionPhase();
     }
     function phaseMax(p: Proxy<Body>) returns (word) {
-        return 2;
+        return actionPhase();
     }
     function ordered(p: Proxy<Body>) returns (word) {
         return 1;
@@ -581,7 +603,7 @@ impl<a, b> Slot<Then<a, b>> where a: Slot, b: Slot {
             return 1;
         }
         if (Slot.payBeforeExec(@b) == 1) {
-            if ((Slot.approves(@a) & 2) == 0) {
+            if ((Slot.approves(@a) & approveExecution()) == 0) {
                 return 1;
             }
         }
@@ -650,22 +672,42 @@ function frameModeIs<c>(ctx: c, at: uint256, a: word, b: word) returns (bool) wh
     return m == a || m == b;
 }
 
+function unorderedPhases() returns (word) {
+    return 0x5301;
+}
+
+function wrongHandlerCount() returns (word) {
+    return 0x5302;
+}
+
+function repeatedApproval() returns (word) {
+    return 0x5303;
+}
+
+function paymentBeforeExecution() returns (word) {
+    return 0x5304;
+}
+
+function incompleteApproval() returns (word) {
+    return 0x5305;
+}
+
 // The first shape violation in check order, or 0 for a valid shape.
 function shapeViolation(ordered: word, thisCount: word, approves: word, double: word, payFirst: word) returns (word) {
     if (ordered == 0) {
-        return 0x5301;
+        return unorderedPhases();
     }
     if (thisCount != 1) {
-        return 0x5302;
+        return wrongHandlerCount();
     }
     if (double != 0) {
-        return 0x5303;
+        return repeatedApproval();
     }
     if (payFirst != 0) {
-        return 0x5304;
+        return paymentBeforeExecution();
     }
-    if (approves != 3) {
-        return 0x5305;
+    if (approves != approveExecutionAndPayment()) {
+        return incompleteApproval();
     }
     return 0;
 }
