@@ -22,6 +22,7 @@ import {
     leanSphincsVerifier
 } from std.eip8141;
 import * from std.delivery;
+import { MethodArgsSig, SigString } from std.dispatch;
 
 // The typed layer over the raw frame transaction instructions (EIP-8141).
 //
@@ -67,6 +68,8 @@ export {
     Sponsored,
     SelfOrSponsored,
     shapeCheck,
+    shapeViolation,
+    shapeRule,
     noMatch
 };
 
@@ -301,7 +304,15 @@ function messageWord(m: Msg) returns (word) {
 // current frame is a VERIFY frame, and the frame list matches `s`. A shape
 // that is not well formed does not compile.
 function enterVerify<s>(p: Proxy<s>) returns (Verify<s>) where s: Shape {
-    let wf: comptime<word> = Shape.wellFormed(@s);
+    // One comptime binding per rule of the shape: when the shape breaks a rule,
+    // evaluating that binding panics at compile time, and the compiler reports
+    // the binding by name. The first rule broken is the only one that fails.
+    let violation: comptime<word> = Shape.violation(@s);
+    let shape_error_0x5301_proof_frames_come_first_then_validation_frames_then_actions: comptime<word> = shapeRule(violation, 0x5301);
+    let shape_error_0x5302_the_handlers_own_frame_is_named_exactly_once: comptime<word> = shapeRule(violation, 0x5302);
+    let shape_error_0x5303_a_scope_is_approved_twice: comptime<word> = shapeRule(violation, 0x5303);
+    let shape_error_0x5304_payment_is_approved_before_execution: comptime<word> = shapeRule(violation, 0x5304);
+    let shape_error_0x5305_the_frames_do_not_approve_both_execution_and_payment: comptime<word> = shapeRule(violation, 0x5305);
     if (caller() != Typedef.rep(entryPoint())) {
         revertNotInFrame();
     }
@@ -378,7 +389,12 @@ trait Slot<t> {
 
 // A shape: a set of frame lists with the position of the handler's own frame.
 trait Shape<s> {
+    // 1 when the shape is well formed; otherwise a panic with the code of the
+    // first rule it breaks (see `shapeCheck`).
     function wellFormed(p: Proxy<s>) returns (word);
+    // 0 when the shape is well formed; otherwise the code of the first rule it
+    // breaks.
+    function violation(p: Proxy<s>) returns (word);
     function matches<c>(p: Proxy<s>, ctx: c) returns (bool) where c: TxView;
 }
 
@@ -450,15 +466,11 @@ impl<r> Slot<This<r>> where r: RequestedScope {
         return 0;
     }
     function take<c>(p: Proxy<This<r>>, ctx: c, at: uint256) returns (uint256) where c: TxView {
-        let n: word = Typedef.rep(TxView.frameCount(ctx));
-        let a: word = Typedef.rep(at);
-        if (a < n) {
-            if (a == Typedef.rep(TxView.current(ctx))) {
-                if (TxView.frameMode(ctx, at) == frameModeVerify()) {
-                    if (TxView.frameTarget(ctx, at) == TxView.thisAddress(ctx)) {
-                        if (TxView.frameScope(ctx, at) == RequestedScope.scope(@r)) {
-                            return uint256(a + 1);
-                        }
+        if (frameExists(ctx, at)) {
+            if (isCurrentFrame(ctx, at)) {
+                if (frameIsOwn(ctx, at)) {
+                    if (verifyFrameAsks(ctx, at, RequestedScope.scope(@r))) {
+                        return nextFrame(at);
                     }
                 }
             }
@@ -490,14 +502,10 @@ impl Slot<Payer> {
         return 1;
     }
     function take<c>(p: Proxy<Payer>, ctx: c, at: uint256) returns (uint256) where c: TxView {
-        let n: word = Typedef.rep(TxView.frameCount(ctx));
-        let a: word = Typedef.rep(at);
-        if (a < n) {
-            if (a != Typedef.rep(TxView.current(ctx))) {
-                if (TxView.frameMode(ctx, at) == frameModeVerify()) {
-                    if (TxView.frameScope(ctx, at) == 1) {
-                        return uint256(a + 1);
-                    }
+        if (frameExists(ctx, at)) {
+            if (!isCurrentFrame(ctx, at)) {
+                if (verifyFrameAsks(ctx, at, 1)) {
+                    return nextFrame(at);
                 }
             }
         }
@@ -587,24 +595,58 @@ impl<a, b> Slot<Then<a, b>> where a: Slot, b: Slot {
     }
 }
 
+// Small functions keep the frames of the Yul path shallow.
+
+// Whether frame `at` is in the frame list.
+function frameExists<c>(ctx: c, at: uint256) returns (bool) where c: TxView {
+    return Typedef.rep(at) < Typedef.rep(TxView.frameCount(ctx));
+}
+
+// Whether frame `at` is the frame that is executing.
+function isCurrentFrame<c>(ctx: c, at: uint256) returns (bool) where c: TxView {
+    return Typedef.rep(at) == Typedef.rep(TxView.current(ctx));
+}
+
+// Whether frame `at`, which exists, targets the executing account.
+function frameIsOwn<c>(ctx: c, at: uint256) returns (bool) where c: TxView {
+    return TxView.frameTarget(ctx, at) == TxView.thisAddress(ctx);
+}
+
+// The position after frame `at`.
+function nextFrame(at: uint256) returns (uint256) {
+    return uint256(Typedef.rep(at) + 1);
+}
+
+// Whether frame `at`, which exists, is a VERIFY frame asked to approve `scope`.
+function verifyFrameAsks<c>(ctx: c, at: uint256, scope: word) returns (bool) where c: TxView {
+    if (TxView.frameMode(ctx, at) == frameModeVerify()) {
+        return TxView.frameScope(ctx, at) == scope;
+    }
+    return false;
+}
+
 // Consumes frames from `at` while their mode is `a` or `b` (PROOF twice, or
 // DEFAULT and SENDER). The test `at < frameCount` precedes each read, since
 // FRAMEPARAM of a missing frame halts. Never fails.
 function skipModes<c>(ctx: c, at: uint256, a: word, b: word) returns (uint256) where c: TxView {
-    let n: word = Typedef.rep(TxView.frameCount(ctx));
-    let j: word = Typedef.rep(at);
+    let j: uint256 = at;
     let go: bool = true;
     for (; go;) {
         go = false;
-        if (j < n) {
-            let m: word = TxView.frameMode(ctx, uint256(j));
-            if (m == a || m == b) {
-                j = j + 1;
+        if (frameExists(ctx, j)) {
+            if (frameModeIs(ctx, j, a, b)) {
+                j = nextFrame(j);
                 go = true;
             }
         }
     }
-    return uint256(j);
+    return j;
+}
+
+// Whether frame `at`, which exists, has mode `a` or `b`.
+function frameModeIs<c>(ctx: c, at: uint256, a: word, b: word) returns (bool) where c: TxView {
+    let m: word = TxView.frameMode(ctx, at);
+    return m == a || m == b;
 }
 
 // The well-formedness rules of section "Shapes" (W1 to W5), in order. The first
@@ -614,20 +656,38 @@ function skipModes<c>(ctx: c, at: uint256, a: word, b: word) returns (uint256) w
 // before execution; 0x5305 the frames do not approve both execution and
 // payment. In a `comptime` binding a panic stops compilation.
 function shapeCheck(ordered: word, thisCount: word, approves: word, double: word, payFirst: word) returns (word) {
+    let code: word = shapeViolation(ordered, thisCount, approves, double, payFirst);
+    if (code != 0) {
+        panic(code);
+    }
+    return 1;
+}
+
+// The code of the first rule broken, or 0.
+function shapeViolation(ordered: word, thisCount: word, approves: word, double: word, payFirst: word) returns (word) {
     if (ordered == 0) {
-        panic(0x5301);
+        return 0x5301;
     }
     if (thisCount != 1) {
-        panic(0x5302);
+        return 0x5302;
     }
     if (double != 0) {
-        panic(0x5303);
+        return 0x5303;
     }
     if (payFirst != 0) {
-        panic(0x5304);
+        return 0x5304;
     }
     if (approves != 3) {
-        panic(0x5305);
+        return 0x5305;
+    }
+    return 0;
+}
+
+// 1 unless `violation` is `code`, which panics. In a `comptime` binding the
+// panic stops compilation.
+function shapeRule(violation: word, code: word) returns (word) {
+    if (violation == code) {
+        panic(code);
     }
     return 1;
 }
@@ -635,6 +695,9 @@ function shapeCheck(ordered: word, thisCount: word, approves: word, double: word
 impl<t> Shape<Whole<t>> where t: Slot {
     function wellFormed(p: Proxy<Whole<t>>) returns (word) {
         return shapeCheck(Slot.ordered(@t), Slot.thisCount(@t), Slot.approves(@t), Slot.doubleApproval(@t), Slot.payBeforeExec(@t));
+    }
+    function violation(p: Proxy<Whole<t>>) returns (word) {
+        return shapeViolation(Slot.ordered(@t), Slot.thisCount(@t), Slot.approves(@t), Slot.doubleApproval(@t), Slot.payBeforeExec(@t));
     }
     function matches<c>(p: Proxy<Whole<t>>, ctx: c) returns (bool) where c: TxView {
         return Slot.take(@t, ctx, uint256(0)) == TxView.frameCount(ctx);
@@ -646,6 +709,13 @@ impl<a, b> Shape<Either<a, b>> where a: Shape, b: Shape {
         let x: word = Shape.wellFormed(@a);
         let y: word = Shape.wellFormed(@b);
         return x & y;
+    }
+    function violation(p: Proxy<Either<a, b>>) returns (word) {
+        let x: word = Shape.violation(@a);
+        if (x != 0) {
+            return x;
+        }
+        return Shape.violation(@b);
     }
     function matches<c>(p: Proxy<Either<a, b>>, ctx: c) returns (bool) where c: TxView {
         if (Shape.matches(@a, ctx)) {
@@ -661,3 +731,88 @@ impl<a, b> Shape<Either<a, b>> where a: Shape, b: Shape {
 type SelfPaid = Whole<Then<Proofs, Then<This<ExecPay>, Body>>>;
 type Sponsored = Whole<Then<Proofs, Then<This<Exec>, Then<Payer, Body>>>>;
 type SelfOrSponsored = Either<SelfPaid, Sponsored>;
+
+// --- Entry through the dispatcher ---
+//
+// A public method takes a context as its leading parameter. The dispatcher
+// makes the context (running the entry checks) when it decodes the arguments,
+// and the context takes no calldata, so the method's ABI signature is that of
+// its remaining parameters. The `entry-type` pragma tells the compiler that
+// these types are not ABI values.
+pragma entry-type Verify, SelfCall;
+
+impl<s> ABIAttribs<Verify<s>> {
+    function headSize(ty: Proxy<Verify<s>>) returns (word) {
+        return 0;
+    }
+    function isStatic(ty: Proxy<Verify<s>>) returns (bool) {
+        return true;
+    }
+}
+
+impl ABIAttribs<SelfCall> {
+    function headSize(ty: Proxy<SelfCall>) returns (word) {
+        return 0;
+    }
+    function isStatic(ty: Proxy<SelfCall>) returns (bool) {
+        return true;
+    }
+}
+
+impl<s, reader> ABIDecode<ABIDecoder<Verify<s>, reader>, Verify<s>> where s: Shape, reader: WordReader {
+    function decode(ptr: ABIDecoder<Verify<s>, reader>, currentHeadOffset: word) returns (Verify<s>) {
+        return enterVerify(@s);
+    }
+}
+
+impl<reader> ABIDecode<ABIDecoder<SelfCall, reader>, SelfCall> where reader: WordReader {
+    function decode(ptr: ABIDecoder<SelfCall, reader>, currentHeadOffset: word) returns (SelfCall) {
+        return enterSelf();
+    }
+}
+
+impl<s> MethodArgsSig<Verify<s>> {
+    function argsSig(p: Proxy<Verify<s>>) returns (string) {
+        return "";
+    }
+}
+
+impl<s, rest> MethodArgsSig<(Verify<s>, rest)> where rest: SigString {
+    function argsSig(p: Proxy<(Verify<s>, rest)>) returns (string) {
+        return SigString.sigStr(@rest);
+    }
+}
+
+impl MethodArgsSig<SelfCall> {
+    function argsSig(p: Proxy<SelfCall>) returns (string) {
+        return "";
+    }
+}
+
+impl<rest> MethodArgsSig<(SelfCall, rest)> where rest: SigString {
+    function argsSig(p: Proxy<(SelfCall, rest)>) returns (string) {
+        return SigString.sigStr(@rest);
+    }
+}
+
+// The scope word of a VERIFY frame's context is the scope the frame was asked
+// to approve.
+impl<s> GrantContext<Verify<s>> {
+    function requestedScope(a: Verify<s>) returns (word) {
+        match (a) {
+            case Verify(_, r) {
+                return r;
+            }
+        }
+    }
+}
+
+impl<s, rest> GrantContext<(Verify<s>, rest)> {
+    function requestedScope(a: (Verify<s>, rest)) returns (word) {
+        match (a) {
+            case (v, _) {
+                return GrantContext.requestedScope(v);
+            }
+        }
+    }
+}

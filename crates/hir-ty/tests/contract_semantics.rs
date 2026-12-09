@@ -2079,3 +2079,148 @@ fn entry_types_get_no_derived_generic(fixture: Fixture<&str>) {
     let without_pragma = diagnostics(&fixture.content().replace("pragma entry-type Ctx;\n", ""));
     assert_eq!(conflicts(&without_pragma), 1, "{without_pragma:?}");
 }
+
+/// The source of the post-quantum account of the frame transaction library.
+const PQ_WALLET: &str = include_str!("../../sonatina/tests/fixtures/frame_tx/pq_wallet.sol");
+
+fn pq_wallet_db() -> (TestDb, ModuleKey) {
+    let (mut db, key) = db_with_main(PQ_WALLET);
+    insert_real_std_modules(&mut db);
+    (db, key)
+}
+
+#[test]
+fn pq_wallet_dispatch_surface() {
+    let (db, key) = pq_wallet_db();
+    let module = parse_file_to_hir(&db, db.module_files[&key]).module(&db);
+    let surface = contract_dispatch_surface(&db, module, contract_named(&db, module, "PqWallet"));
+
+    assert!(surface.diagnostics.is_empty(), "{:?}", surface.diagnostics);
+    let signatures = surface
+        .methods
+        .iter()
+        .map(|method| (method.signature.as_str(), method.selector.to_hex()))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        signatures,
+        [
+            ("validate()", "0x6901f668".to_owned()),
+            ("rotate(bytes32)", "0x5858d7c2".to_owned()),
+        ]
+    );
+    let validate = &surface.methods[0];
+    assert!(validate.inputs.is_empty());
+    assert!(validate.outputs.is_empty());
+    let rotate = &surface.methods[1];
+    assert_eq!(rotate.inputs.len(), 1);
+    assert_eq!(rotate.inputs[0].name, "key");
+    assert_eq!(rotate.inputs[0].ty.to_string(), "bytes32");
+    assert!(rotate.outputs.is_empty());
+}
+
+#[test]
+fn pq_wallet_abi_json() {
+    let (db, key) = pq_wallet_db();
+    let module = parse_file_to_hir(&db, db.module_files[&key]).module(&db);
+    let abi = contract_abi_json(&db, module, contract_named(&db, module, "PqWallet"))
+        .expect("the account has an ABI");
+    // `validate` has no inputs and no outputs: its context is supplied by the
+    // dispatcher and its Grant leaves the frame by APPROVE. `rotate` has the
+    // one ABI input after its context.
+    let expected = concat!(
+        "[\n",
+        "  {\n",
+        "    \"inputs\": [\n",
+        "      {\n",
+        "        \"internalType\": \"bytes32\",\n",
+        "        \"name\": \"key\",\n",
+        "        \"type\": \"bytes32\"\n",
+        "      }\n",
+        "    ],\n",
+        "    \"stateMutability\": \"nonpayable\",\n",
+        "    \"type\": \"constructor\"\n",
+        "  },\n",
+        "  {\n",
+        "    \"inputs\": [],\n",
+        "    \"name\": \"validate\",\n",
+        "    \"outputs\": [],\n",
+        "    \"stateMutability\": \"nonpayable\",\n",
+        "    \"type\": \"function\"\n",
+        "  },\n",
+        "  {\n",
+        "    \"inputs\": [\n",
+        "      {\n",
+        "        \"internalType\": \"bytes32\",\n",
+        "        \"name\": \"key\",\n",
+        "        \"type\": \"bytes32\"\n",
+        "      }\n",
+        "    ],\n",
+        "    \"name\": \"rotate\",\n",
+        "    \"outputs\": [],\n",
+        "    \"stateMutability\": \"nonpayable\",\n",
+        "    \"type\": \"function\"\n",
+        "  }\n",
+        "]\n"
+    );
+    assert_eq!(abi, expected);
+}
+
+/// The frontend diagnostics of a gallery program that imports `std.frame`.
+fn gallery_diagnostics(src: &str) -> Vec<Diagnostic> {
+    let (mut db, key) = db_with_main(src);
+    insert_real_std_modules(&mut db);
+    solcore_hir_ty::collect_frontend_diagnostics(&db, module_id_from_key(&db, &key))
+}
+
+fn assert_gallery_refusal(src: &str, must_contain: &str) {
+    let diagnostics = gallery_diagnostics(src);
+    assert!(
+        diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.message.contains(must_contain)),
+        "no diagnostic contains `{must_contain}`: {:#?}",
+        diagnostics
+            .iter()
+            .map(|diagnostic| (&diagnostic.code, &diagnostic.message))
+            .collect::<Vec<_>>()
+    );
+}
+
+// Gallery row 1: the verifier of a claim cannot come from input.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_verifier_from_input", glob: "main.sol")]
+fn frame_gallery_verifier_from_input(fixture: Fixture<&str>) {
+    assert_gallery_refusal(fixture.content(), "Claim");
+}
+
+// Gallery row 2: zero is not a claim message.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_zero_message", glob: "main.sol")]
+fn frame_gallery_zero_message(fixture: Fixture<&str>) {
+    assert_gallery_refusal(fixture.content(), "Msg");
+}
+
+// Gallery row 6: no frame context is provided where a frame is read.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_no_context", glob: "main.sol")]
+fn frame_gallery_no_context(fixture: Fixture<&str>) {
+    assert_gallery_refusal(fixture.content(), "TxView");
+}
+
+// Gallery row 7: a Grant needs a VERIFY context. No `ExecMethod` instance applies
+// to a method whose result is a Grant and whose arguments carry no `GrantContext`
+// instance, so the contract does not satisfy `RunContract` (SC0207). The solver
+// message names the contract's method type, which contains `Grant`, not the
+// missing `GrantContext` instance.
+#[dir_test(dir: "$CARGO_MANIFEST_DIR/tests/fixtures/contract_semantics/frame_gallery_grant_without_context", glob: "main.sol")]
+fn frame_gallery_grant_without_context(fixture: Fixture<&str>) {
+    let diagnostics = gallery_diagnostics(fixture.content());
+    assert!(
+        diagnostics.iter().any(|diagnostic| {
+            diagnostic.code.as_deref() == Some("SC0207")
+                && diagnostic.message.contains("RunContract")
+                && diagnostic.message.contains("approveAll")
+                && diagnostic.message.contains("Grant")
+        }),
+        "{diagnostics:?}"
+    );
+    // The same method with a VERIFY context is accepted (the account of
+    // `pq_wallet_dispatch_surface`), so the missing context is the cause.
+}

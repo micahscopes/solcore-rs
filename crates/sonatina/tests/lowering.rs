@@ -1680,3 +1680,173 @@ fn ordinary_dispatch_runtime_is_pinned() {
         runtime_hex(DISPATCH_BASIC_SHAPE)
     );
 }
+
+const PQ_WALLET: &str = include_str!("fixtures/frame_tx/pq_wallet.sol");
+
+/// The post-quantum account, written with the typed frame library, compiles for
+/// bogota. Its runtime reads CALLER for the entry checks and uses the frame
+/// instructions. The O2 bytes are pinned: an EVM that runs frame transactions
+/// executes exactly this code.
+#[test]
+fn pq_wallet_compiles_to_bogota_runtime() {
+    fn runtime(module: Module, opt_level: OptLevel) -> Vec<u8> {
+        let artifacts = EvmCompile::new(module)
+            .with_opt_level(opt_level)
+            .compile()
+            .expect("the account compiles for bogota");
+        artifacts
+            .into_iter()
+            .flat_map(|artifact| artifact.sections)
+            .filter(|(name, _)| name.0.as_str() == "runtime")
+            .flat_map(|(_, section)| section.bytes)
+            .collect()
+    }
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    for opt_level in [OptLevel::O0, OptLevel::O2] {
+        let (module, _) = lower_source_target(PQ_WALLET, true, EvmVersion::Bogota);
+        let bytes = runtime(module, opt_level);
+        // CALLER, TXPARAM, FRAMEPARAM, HASCLAIM and APPROVE.
+        for (opcode, name) in [
+            (0x33, "CALLER"),
+            (0xb0, "TXPARAM"),
+            (0xb3, "FRAMEPARAM"),
+            (0xb4, "HASCLAIM"),
+            (0xaa, "APPROVE"),
+        ] {
+            assert!(
+                bytes.contains(&opcode),
+                "{opt_level:?}: {name} (0x{opcode:02x}) missing from {}",
+                hex(&bytes)
+            );
+        }
+        if opt_level == OptLevel::O2 {
+            insta::assert_snapshot!("pq_wallet_bogota_runtime_o2", hex(&bytes));
+        }
+    }
+}
+
+/// The specialization diagnostics of a program, after the frontend accepted it.
+fn specialization_diagnostics(source: &str) -> Vec<String> {
+    let db = Box::leak(Box::new(SourceTestDb::default()));
+    let entry = load_main_source(db, source);
+    let repo = repo_root_from_manifest(env!("CARGO_MANIFEST_DIR"));
+    let main_root = PathBuf::from("/main");
+    let std_root = repo.join("std");
+    let tree = ModuleTree::new(&*db, main_root, std_root.clone(), BTreeMap::new());
+    db.set_module_tree(tree);
+    let snapshot = module_fs_snapshot_for_roots(&*db, [std_root.as_path()]);
+    db.set_module_fs_snapshot(snapshot);
+    load_reachable_modules_with_file_urls(db, entry.clone());
+
+    let entry_id = module_id_from_key(&*db, &entry);
+    let _ = nameres::resolve_reachable_full(&*db, entry_id);
+    assert_eq!(
+        nameres::reachable_diagnostics(&*db, entry_id),
+        &[],
+        "name-resolution diagnostics"
+    );
+    assert_eq!(
+        hir_ty::infer::reachable_typeck_diagnostics(&*db, entry_id),
+        &[],
+        "type-checking diagnostics"
+    );
+    let file = db.module_file(entry_id).expect("entry source file");
+    let hir = parse_file_to_hir(&*db, file).module(&*db);
+    let specialized = specialize_module(&*db, hir, SpecializeOptions::default());
+    specialized
+        .diagnostics
+        .iter()
+        .map(|diagnostic| format!("{diagnostic:?}"))
+        .collect()
+}
+
+/// A shape that is not well formed is refused at compile time, where its
+/// context is entered. The compiler reports the failing comptime binding by
+/// name, and each rule has its own binding named with the rule's code (gallery
+/// rows 3 to 5 and the two further negative cases of the shape rules).
+#[test]
+fn ill_formed_shapes_are_refused_at_compile_time() {
+    const CASES: [(&str, &str, &str); 5] = [
+        (
+            "pay_first",
+            include_str!(
+                "../../hir-ty/tests/fixtures/contract_semantics/frame_gallery_pay_first/main.sol"
+            ),
+            "comptime let 'shape_error_0x5304_payment_is_approved_before_execution'",
+        ),
+        (
+            "two_handlers",
+            include_str!(
+                "../../hir-ty/tests/fixtures/contract_semantics/frame_gallery_two_handlers/main.sol"
+            ),
+            "comptime let 'shape_error_0x5302_the_handlers_own_frame_is_named_exactly_once'",
+        ),
+        (
+            "actions_first",
+            include_str!(
+                "../../hir-ty/tests/fixtures/contract_semantics/frame_gallery_actions_first/main.sol"
+            ),
+            "comptime let 'shape_error_0x5301_proof_frames_come_first_then_validation_frames_then_actions'",
+        ),
+        (
+            "exec_only",
+            include_str!(
+                "../../hir-ty/tests/fixtures/contract_semantics/frame_gallery_exec_only/main.sol"
+            ),
+            "comptime let 'shape_error_0x5305_the_frames_do_not_approve_both_execution_and_payment'",
+        ),
+        (
+            "double_approval",
+            include_str!(
+                "../../hir-ty/tests/fixtures/contract_semantics/frame_gallery_double_approval/main.sol"
+            ),
+            "comptime let 'shape_error_0x5303_a_scope_is_approved_twice'",
+        ),
+    ];
+    for (name, source, binding) in CASES {
+        let diagnostics = specialization_diagnostics(source);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.contains(binding)),
+            "{name}: no specialization diagnostic names {binding}: {diagnostics:#?}"
+        );
+    }
+}
+
+/// Writes the init and runtime sections of the post-quantum account, compiled
+/// for bogota at O0 and O2, as hex files `sonatina-<o0|o2>-<init|runtime>.hex`
+/// into the directory named by `SOLCORE_ARTIFACT_DIR`:
+///
+/// `SOLCORE_ARTIFACT_DIR=/path cargo test -p solcore-sonatina --test lowering -- --ignored write_pq_wallet_artifacts`
+#[test]
+#[ignore = "writes files; set SOLCORE_ARTIFACT_DIR"]
+fn write_pq_wallet_artifacts() {
+    let dir = PathBuf::from(
+        std::env::var_os("SOLCORE_ARTIFACT_DIR").expect("SOLCORE_ARTIFACT_DIR is not set"),
+    );
+    for (label, opt_level) in [("o0", OptLevel::O0), ("o2", OptLevel::O2)] {
+        let (module, _) = lower_source_target(PQ_WALLET, true, EvmVersion::Bogota);
+        let artifacts = EvmCompile::new(module)
+            .with_opt_level(opt_level)
+            .compile()
+            .expect("the account compiles for bogota");
+        for artifact in artifacts {
+            for (name, section) in artifact.sections {
+                let hex: String = section
+                    .bytes
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect();
+                std::fs::write(
+                    dir.join(format!("sonatina-{label}-{}.hex", name.0.as_str())),
+                    format!("0x{hex}\n"),
+                )
+                .expect("write the artifact");
+            }
+        }
+    }
+}

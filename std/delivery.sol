@@ -37,9 +37,10 @@ export {
 // approve; the dispatch library turns it into the instruction (see
 // `deliverGrant`), so handler code never names a scope word.
 //
-// Neither type has a Generic representation: they are not ABI values, and no
-// ABI fallback can apply to them.
-pragma no-generic-instance-for Grant, Verdict;
+// Both types are entry types: a method that returns one is delivered by the
+// dispatch library (see `std.dispatch`), they are not ABI values, and neither
+// has a Generic representation, so no ABI fallback can apply to them.
+pragma entry-type Grant, Verdict;
 
 // The approvals a validation gives: (execution, payment).
 enum Grant {

@@ -175,9 +175,28 @@ default impl<a, rep> SigString<a> where a: Generic<rep>, rep: SigString {
     }
 }
 
-impl<name, f, args, rets, payability> SigString<Method<name, payability, args, rets, f>> where f: invokable<args, rets>, name: SigString, args: SigString, rets: SigString {
+impl<name, f, args, rets, payability> SigString<Method<name, payability, args, rets, f>> where f: invokable<args, rets>, name: SigString, args: MethodArgsSig, rets: SigString {
     function sigStr(x: Proxy<Method<name, payability, args, rets, f>>) returns (string) {
-        return sigStr(@name) + "(" + sigStr(@args) + ")";
+        return sigStr(@name) + "(" + MethodArgsSig.argsSig(@args) + ")";
+    }
+}
+
+// Frame transaction entry: the dispatch of a method that takes a context or
+// returns a Grant or a Verdict. These declarations sit below the existing ones
+// so that the line numbers of the declarations above stay as they were.
+import { Grant, GrantContext, Verdict, deliverGrant, deliverVerdict } from std.delivery;
+
+export { MethodArgsSig };
+
+// The ABI signature of a method's argument product, without the parameters
+// that the entry code supplies (types declared with `pragma entry-type`).
+trait MethodArgsSig<args> {
+    function argsSig(p: Proxy<args>) returns (string);
+}
+
+default impl<args> MethodArgsSig<args> where args: SigString {
+    function argsSig(p: Proxy<args>) returns (string) {
+        return SigString.sigStr(p);
     }
 }
 
@@ -188,10 +207,10 @@ trait Selector<ty> {
 // Computes the selector hash for a given method
 // this is a class with a single instance since it made some of the downstream definitions a bit cleaner to define
 // NOTE: for efficiency purposes this leaves dirty data past the end of the free memory pointer
-impl<name, payability, args, rets, fn> Selector<Method<name, payability, args, rets, fn>> where name: SigString, args: SigString {
+impl<name, payability, args, rets, fn> Selector<Method<name, payability, args, rets, fn>> where name: SigString, args: MethodArgsSig {
     function compute(prx: Proxy<Method<name, payability, args, rets, fn>>) returns (bytes4) {
         // let hash : word = keccakLit(sigStr(prx));
-        let hash = keccakLit(sigStr(@name) + "(" + sigStr(@args) + ")");
+        let hash = keccakLit(sigStr(@name) + "(" + MethodArgsSig.argsSig(@args) + ")");
         return bytes4(shr(224, hash));
     }
 }
@@ -204,7 +223,7 @@ trait ExecMethod<ty> {
 }
 
 // If fn matches the provided args/ret types, then we can execute any non-payable method
-impl<name, args, rets, fn> ExecMethod<Method<name, NonPayable, args, rets, fn>> where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
+default impl<name, args, rets, fn> ExecMethod<Method<name, NonPayable, args, rets, fn>> where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
     function exec(m: Method<name, NonPayable, args, rets, fn>) returns (()) {
         match (m) {
             case Method(pnm, ppayability, pargs, prets, fn) {
@@ -218,11 +237,46 @@ impl<name, args, rets, fn> ExecMethod<Method<name, NonPayable, args, rets, fn>> 
 
 // If fn matches the provided args/ret types, then we can execute any payable method
 // payable methods skip the callvalue check entirely
-impl<name, args, rets, fn> ExecMethod<Method<name, Payable, args, rets, fn>> where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
+default impl<name, args, rets, fn> ExecMethod<Method<name, Payable, args, rets, fn>> where fn: invokable<args, rets>, args: ABIAttribs, rets: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args>, rets: ABIEncode {
     function exec(m: Method<name, Payable, args, rets, fn>) returns (()) {
         match (m) {
             case Method(pnm, ppayability, pargs, prets, fn) {
                 do_exec(pargs, prets, fn);
+            }
+        }
+    }
+}
+
+// A method returning a Grant: its arguments carry the requested scope
+// (GrantContext), and the Grant leaves the frame by APPROVE or a Rejected
+// revert. The decoding lines are those of do_exec.
+impl<name, args, fn> ExecMethod<Method<name, NonPayable, args, Grant, fn>> where fn: invokable<args, Grant>, args: ABIAttribs, args: GrantContext, ABIDecoder<args, CalldataWordReader>: ABIDecode<args> {
+    function exec(m: Method<name, NonPayable, args, Grant, fn>) returns (()) {
+        match (m) {
+            case Method(pnm, ppayability, pargs, prets, fn) {
+                MethodLevelCallvalueCheck.checkCallvalue(@NonPayable);
+                require(calldatasize() >= (ABIAttribs.headSize(pargs) + 4), Error(0x08638556));
+                let ptr: calldata<bytes> = calldata(4);
+                let a: args = abi_decode(ptr, pargs, @CalldataWordReader);
+                let g: Grant = fn(a);
+                deliverGrant(GrantContext.requestedScope(a), g);
+            }
+        }
+    }
+}
+
+// A method returning a Verdict: STOP when it holds, revert VerdictFailed()
+// otherwise.
+impl<name, args, fn> ExecMethod<Method<name, NonPayable, args, Verdict, fn>> where fn: invokable<args, Verdict>, args: ABIAttribs, ABIDecoder<args, CalldataWordReader>: ABIDecode<args> {
+    function exec(m: Method<name, NonPayable, args, Verdict, fn>) returns (()) {
+        match (m) {
+            case Method(pnm, ppayability, pargs, prets, fn) {
+                MethodLevelCallvalueCheck.checkCallvalue(@NonPayable);
+                require(calldatasize() >= (ABIAttribs.headSize(pargs) + 4), Error(0x08638556));
+                let ptr: calldata<bytes> = calldata(4);
+                let a: args = abi_decode(ptr, pargs, @CalldataWordReader);
+                let v: Verdict = fn(a);
+                deliverVerdict(v);
             }
         }
     }
