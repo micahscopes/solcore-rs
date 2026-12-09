@@ -259,7 +259,7 @@ impl<name, args, fn> ExecMethod<Method<name, NonPayable, args, Grant, fn>> where
                 let ptr: calldata<bytes> = calldata(4);
                 let a: args = abi_decode(ptr, pargs, @CalldataWordReader);
                 let g: Grant = fn(a);
-                deliverGrant(GrantContext.requestedScope(a), g);
+                deliverGrant(a, g);
             }
         }
     }

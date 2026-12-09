@@ -178,10 +178,13 @@ trait GrantContext<args> {
     function requestedScope(a: args) returns (word);
 }
 
-// Leaves a VERIFY frame with a grant: APPROVE of exactly the requested scope
-// when the grant holds it, otherwise revert `Rejected(requested, granted)`.
-// APPROVE ends the call.
-function deliverGrant(requested: word, g: Grant) returns (()) {
+// Leaves a VERIFY frame with a grant: APPROVE of exactly the scope that the
+// context says was requested, when the grant holds it, otherwise revert
+// `Rejected(requested, granted)`. The requested scope is read from the context
+// (`GrantContext`), so a call cannot pass a scope word. APPROVE ends the
+// call.
+function deliverGrant<c>(ctx: c, g: Grant) returns (()) where c: GrantContext {
+    let requested: word = GrantContext.requestedScope(ctx);
     let s: word = approvedScope(requested, g);
     if (s != 0) {
         approve_(0, 0, s);
