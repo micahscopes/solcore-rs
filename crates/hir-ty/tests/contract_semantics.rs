@@ -2395,10 +2395,13 @@ fn frame_gallery_user_grant_context_is_accepted_known_gap(fixture: Fixture<&str>
     assert_eq!(gallery_refusals(fixture.content()), []);
 }
 
+/// A method of a dispatch surface: signature, input names, output count.
+type SurfaceMethod = (String, Vec<String>, usize);
+
 /// The dispatch surface of contract `C` of a program that imports the standard
 /// library: its diagnostics, and for each method its signature, input names and
 /// output count.
-fn entry_surface(src: &str) -> (Vec<Diagnostic>, Vec<(String, Vec<String>, usize)>) {
+fn entry_surface(src: &str) -> (Vec<Diagnostic>, Vec<SurfaceMethod>) {
     let (mut db, key) = db_with_main(src);
     insert_real_std_modules(&mut db);
     let module = parse_file_to_hir(&db, db.module_files[&key]).module(&db);

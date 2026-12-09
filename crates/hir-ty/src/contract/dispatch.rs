@@ -460,11 +460,6 @@ fn manual_method_args_sig_diagnostics<'db>(
     db: &'db dyn Db,
     module: Module<'db>,
 ) -> Vec<Diagnostic> {
-    let in_std = module_id_for_source_file(db, module.def_id_value(db).file(db))
-        .is_some_and(|id| matches!(id.library(db), LibraryId::Std));
-    if in_std {
-        return Vec::new();
-    }
     let item_resolutions = resolve_contract_item_types(db, module);
     module
         .items(db)
@@ -473,6 +468,11 @@ fn manual_method_args_sig_diagnostics<'db>(
             let Item::InstanceDef(instance) = item else {
                 return None;
             };
+            // Standard-library sources are recognized by their identity, also when
+            // they are loaded under another root.
+            if crate::support::is_std_definition(db, instance.def_id_value(db)) {
+                return None;
+            }
             let head = instance.head(db);
             let is_method_args_sig_instance = item_resolutions.preds.iter().any(|entry| {
                 entry.pred == head
