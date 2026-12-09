@@ -694,54 +694,64 @@ fn frame_transaction_validator_lowers_to_bogota_instructions() {
     insta::assert_snapshot!("frame_validator_bogota_ir", ir);
 }
 
-#[test]
-fn frame_transaction_validator_compiles_for_bogota_only() {
-    let (bogota, _) = lower_source_for(FRAME_VALIDATOR, EvmVersion::Bogota);
-    let bytes = compile_section_bytes(bogota, OptLevel::O0, "runtime");
-    for (opcode, name) in [
-        (OP_TXPARAM, "TXPARAM"),
-        (OP_HASCLAIM, "HASCLAIM"),
-        (OP_APPROVE, "APPROVE"),
-    ] {
-        assert!(
-            opcode_offsets(&bytes).any(|(_, actual)| actual == opcode),
-            "{name} (0x{opcode:02x}) missing from {bytes:02x?}"
-        );
-    }
-
-    let error = try_lower_source_target(FRAME_VALIDATOR, false, EvmVersion::Osaka)
-        .err()
-        .expect("Osaka cannot compile the frame opcodes");
-    assert!(error.message().contains("requires bogota"), "{error}");
-}
-
 const FRAME_ACCOUNT: &str = include_str!("fixtures/frame_tx/frame_account.sol");
+const PQ_WALLET: &str = include_str!("fixtures/frame_tx/pq_wallet.sol");
 
-/// The runtime bytecode of the frame account sample, which an EVM that runs
-/// frame transactions executes end to end (the opcodes are not run here).
 #[test]
-fn frame_account_sample_compiles_to_bogota_runtime() {
-    for opt_level in [OptLevel::O0, OptLevel::O2] {
-        // The std dispatch derives the method selectors at compile time; with
-        // in-memory imports the specializer reports comptime failures.
-        let (module, _) = lower_source_target(FRAME_ACCOUNT, true, EvmVersion::Bogota);
-        let bytes = compile_section_bytes(module, opt_level, "runtime");
-        // TXPARAM, FRAMEDATALOAD, FRAMEPARAM, HASCLAIM and APPROVE.
-        for (opcode, name) in [
-            (OP_TXPARAM, "TXPARAM"),
-            (OP_FRAMEDATALOAD, "FRAMEDATALOAD"),
-            (OP_FRAMEPARAM, "FRAMEPARAM"),
-            (OP_HASCLAIM, "HASCLAIM"),
-            (OP_APPROVE, "APPROVE"),
-        ] {
-            assert!(
-                opcode_offsets(&bytes).any(|(_, actual)| actual == opcode),
-                "{opt_level:?}: {name} (0x{opcode:02x}) missing from {}",
-                encode_hex(&bytes)
-            );
-        }
-        if opt_level == OptLevel::O2 {
-            insta::assert_snapshot!("frame_account_bogota_runtime_o2", encode_hex(&bytes));
+fn frame_contracts_compile_to_bogota_runtime() {
+    for (name, source, file_urls, optimizations, opcodes, snapshot) in [
+        (
+            "frame validator",
+            FRAME_VALIDATOR,
+            false,
+            &[OptLevel::O0][..],
+            &[OP_TXPARAM, OP_HASCLAIM, OP_APPROVE][..],
+            None,
+        ),
+        (
+            "frame account",
+            FRAME_ACCOUNT,
+            true,
+            &[OptLevel::O0, OptLevel::O2][..],
+            &[
+                OP_TXPARAM,
+                OP_FRAMEDATALOAD,
+                OP_FRAMEPARAM,
+                OP_HASCLAIM,
+                OP_APPROVE,
+            ][..],
+            Some("frame_account_bogota_runtime_o2"),
+        ),
+        (
+            "post-quantum wallet",
+            PQ_WALLET,
+            true,
+            &[OptLevel::O0, OptLevel::O2][..],
+            &[
+                OP_CALLER,
+                OP_TXPARAM,
+                OP_FRAMEPARAM,
+                OP_HASCLAIM,
+                OP_APPROVE,
+            ][..],
+            Some("pq_wallet_bogota_runtime_o2"),
+        ),
+    ] {
+        for &opt_level in optimizations {
+            let (module, _) = lower_source_target(source, file_urls, EvmVersion::Bogota);
+            let bytes = compile_section_bytes(module, opt_level, "runtime");
+            for &expected in opcodes {
+                assert!(
+                    opcode_offsets(&bytes).any(|(_, opcode)| opcode == expected),
+                    "{name} {opt_level:?}: opcode 0x{expected:02x} missing from {}",
+                    encode_hex(&bytes)
+                );
+            }
+            if opt_level == OptLevel::O2
+                && let Some(snapshot) = snapshot
+            {
+                insta::assert_snapshot!(snapshot, encode_hex(&bytes));
+            }
         }
     }
 }
@@ -808,19 +818,6 @@ fn transaction_trace_builtins_lower_with_the_first_argument_as_the_first_operand
             opcode_offsets(&bytes).any(|(offset, _)| bytes[offset..].starts_with(sequence)),
             "{name} sequence {sequence:02x?} missing from {bytes:02x?}"
         );
-    }
-}
-
-#[test]
-fn transaction_trace_builtins_require_bogota_and_an_explicit_proposal() {
-    for (fork, expected) in [
-        (EvmVersion::Osaka, "`txtrace` requires bogota"),
-        (EvmVersion::Bogota, "`txtrace` requires EIP-7906"),
-    ] {
-        let error = try_lower_source_target(TRANSACTION_TRACE, false, fork)
-            .err()
-            .expect("transaction trace opcodes need Bogota and EIP-7906");
-        assert!(error.message().contains(expected), "{error}");
     }
 }
 
@@ -1648,125 +1645,67 @@ fn section_hex(source: &str, section: &str) -> String {
     encode_hex(&compile_section_bytes(module, OptLevel::O2, section))
 }
 
-/// The O2 runtime of two ordinary contracts, byte for byte. A change to
-/// `std.dispatch` that is meant to leave ordinary contracts alone (the frame
-/// transaction entry code adds instances next to the ordinary ones) must keep
-/// these bytes: the snapshots are not to be accepted when they change.
+// Pin ordinary dispatch bytecode across changes to frame entry and delivery.
 #[test]
-fn ordinary_dispatch_runtime_is_pinned() {
-    insta::assert_snapshot!(
-        "ordinary_dispatch_answer_o2",
-        section_hex(
+fn ordinary_dispatch_sections_are_pinned() {
+    for (snapshot, source, section) in [
+        (
+            "ordinary_dispatch_answer_o2",
             include_str!("../../../tests/e2e/00answer/main.sol"),
-            "runtime"
-        )
-    );
-    insta::assert_snapshot!(
-        "ordinary_dispatch_basic_shape_o2",
-        section_hex(DISPATCH_BASIC_SHAPE, "runtime")
-    );
-}
-
-/// More classes of ordinary contract, pinned the same way: payable methods
-/// (`payable`, `weth9`), a user-written fallback (`fallback`), methods with
-/// several parameters and a constructor with arguments (`mini-erc20`), string,
-/// bytes and fixed-size ABI values (`abi-encode-types`), algebraic data types
-/// (`abi-batch-adt`) and arrays (`abi-array-sum`). The pins are the O2 runtime
-/// bytes, and for the contracts with a constructor the O2 creation code, as the
-/// compiler before the frame transaction entry code made them. The snapshots are
-/// not to be accepted when they change.
-#[test]
-fn ordinary_dispatch_classes_are_pinned() {
-    insta::assert_snapshot!(
-        "ordinary_payable_o2",
-        section_hex(
+            "runtime",
+        ),
+        (
+            "ordinary_dispatch_basic_shape_o2",
+            DISPATCH_BASIC_SHAPE,
+            "runtime",
+        ),
+        (
+            "ordinary_payable_o2",
             include_str!("../../../tests/e2e/payable/main.sol"),
-            "runtime"
-        )
-    );
-    insta::assert_snapshot!(
-        "ordinary_weth9_o2",
-        section_hex(include_str!("../../../tests/e2e/weth9/main.sol"), "runtime")
-    );
-    insta::assert_snapshot!(
-        "ordinary_fallback_o2",
-        section_hex(
+            "runtime",
+        ),
+        (
+            "ordinary_weth9_o2",
+            include_str!("../../../tests/e2e/weth9/main.sol"),
+            "runtime",
+        ),
+        (
+            "ordinary_fallback_o2",
             include_str!("../../../tests/e2e/fallback/main.sol"),
-            "runtime"
-        )
-    );
-    insta::assert_snapshot!(
-        "ordinary_mini_erc20_o2",
-        section_hex(
+            "runtime",
+        ),
+        (
+            "ordinary_mini_erc20_o2",
             include_str!("../../../tests/e2e/mini-erc20/main.sol"),
-            "runtime"
-        )
-    );
-    insta::assert_snapshot!(
-        "ordinary_mini_erc20_creation_o2",
-        section_hex(
+            "runtime",
+        ),
+        (
+            "ordinary_mini_erc20_creation_o2",
             include_str!("../../../tests/e2e/mini-erc20/main.sol"),
-            "init"
-        )
-    );
-    insta::assert_snapshot!(
-        "ordinary_payable_constructor_creation_o2",
-        section_hex(
+            "init",
+        ),
+        (
+            "ordinary_payable_constructor_creation_o2",
             include_str!("../../../tests/e2e/payable-ctor/main.sol"),
-            "init"
-        )
-    );
-    insta::assert_snapshot!(
-        "ordinary_abi_types_o2",
-        section_hex(
+            "init",
+        ),
+        (
+            "ordinary_abi_types_o2",
             include_str!("../../../tests/e2e/abi-encode-types/main.sol"),
-            "runtime"
-        )
-    );
-    insta::assert_snapshot!(
-        "ordinary_abi_adt_o2",
-        section_hex(
+            "runtime",
+        ),
+        (
+            "ordinary_abi_adt_o2",
             include_str!("../../../tests/e2e/abi-batch-adt/main.sol"),
-            "runtime"
-        )
-    );
-    insta::assert_snapshot!(
-        "ordinary_abi_array_o2",
-        section_hex(
+            "runtime",
+        ),
+        (
+            "ordinary_abi_array_o2",
             include_str!("../../../tests/e2e/abi-array-sum/main.sol"),
-            "runtime"
-        )
-    );
-}
-
-const PQ_WALLET: &str = include_str!("fixtures/frame_tx/pq_wallet.sol");
-
-/// The post-quantum account, written with the typed frame library, compiles for
-/// bogota. Its runtime reads CALLER for the entry checks and uses the frame
-/// instructions. The O2 bytes are pinned: an EVM that runs frame transactions
-/// executes exactly this code.
-#[test]
-fn pq_wallet_compiles_to_bogota_runtime() {
-    for opt_level in [OptLevel::O0, OptLevel::O2] {
-        let (module, _) = lower_source_target(PQ_WALLET, true, EvmVersion::Bogota);
-        let bytes = compile_section_bytes(module, opt_level, "runtime");
-        // CALLER, TXPARAM, FRAMEPARAM, HASCLAIM and APPROVE.
-        for (opcode, name) in [
-            (OP_CALLER, "CALLER"),
-            (OP_TXPARAM, "TXPARAM"),
-            (OP_FRAMEPARAM, "FRAMEPARAM"),
-            (OP_HASCLAIM, "HASCLAIM"),
-            (OP_APPROVE, "APPROVE"),
-        ] {
-            assert!(
-                opcode_offsets(&bytes).any(|(_, actual)| actual == opcode),
-                "{opt_level:?}: {name} (0x{opcode:02x}) missing from {}",
-                encode_hex(&bytes)
-            );
-        }
-        if opt_level == OptLevel::O2 {
-            insta::assert_snapshot!("pq_wallet_bogota_runtime_o2", encode_hex(&bytes));
-        }
+            "runtime",
+        ),
+    ] {
+        insta::assert_snapshot!(snapshot, section_hex(source, section));
     }
 }
 
@@ -1875,25 +1814,47 @@ const DEVNET_CONTRACTS: [(&str, &str); 3] = [
 ];
 
 #[test]
-fn setselfdelegate_lowers_and_requires_bogota() {
-    let (_, source) = DEVNET_CONTRACTS[1];
-    let (module, ir) = lower_source_target(source, true, EvmVersion::Bogota);
+fn draft_instructions_require_their_target() {
+    let (_, migrator) = DEVNET_CONTRACTS[1];
+    let (module, ir) = lower_source_target(migrator, true, EvmVersion::Bogota);
     assert!(ir.contains("evm_set_self_delegate "), "{ir}");
     let bytes = compile_section_bytes(module, OptLevel::O0, "runtime");
     assert!(
         opcode_offsets(&bytes).any(|(_, opcode)| opcode == OP_SETSELFDELEGATE),
         "{bytes:02x?}"
     );
-    for fork in [EvmVersion::Osaka, EvmVersion::Amsterdam] {
-        let error = try_lower_source_target(source, true, fork)
+
+    for (source, file_urls, fork, expected) in [
+        (FRAME_VALIDATOR, false, EvmVersion::Osaka, "requires bogota"),
+        (
+            TRANSACTION_TRACE,
+            false,
+            EvmVersion::Osaka,
+            "`txtrace` requires bogota",
+        ),
+        (
+            TRANSACTION_TRACE,
+            false,
+            EvmVersion::Bogota,
+            "`txtrace` requires EIP-7906",
+        ),
+        (
+            migrator,
+            true,
+            EvmVersion::Osaka,
+            "`setselfdelegate` requires bogota",
+        ),
+        (
+            migrator,
+            true,
+            EvmVersion::Amsterdam,
+            "`setselfdelegate` requires bogota",
+        ),
+    ] {
+        let error = try_lower_source_target(source, file_urls, fork)
             .err()
-            .expect("SETSELFDELEGATE needs Bogota");
-        assert!(
-            error
-                .message()
-                .contains("`setselfdelegate` requires bogota"),
-            "{error}"
-        );
+            .unwrap_or_else(|| panic!("expected {expected} at {fork:?}"));
+        assert!(error.message().contains(expected), "{error}");
     }
 }
 

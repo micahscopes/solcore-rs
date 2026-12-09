@@ -194,9 +194,8 @@ function refSponsored(packed: word, n: word, cur: word) returns (bool) {
     return false;
 }
 
-// 0 on a disagreement, otherwise 1; the match counts go through the arrays
-// of the caller as (selfPaid, sponsored, either) in `counts`.
-function checkSlice(n: word, first: word, expectedCases: word, expectedSelfPaid: word, expectedSponsored: word) returns (uint256) {
+// Checks each match against the reference and verifies the case and match totals.
+function checkShapeSlice(n: word, first: word, expectedCases: word, expectedSelfPaid: word, expectedSponsored: word) returns (uint256) {
     let total: word = 1;
     for (let i: word = 0; i < n; i += 1) {
         total = total * symbolCount();
@@ -259,8 +258,7 @@ function checkSlice(n: word, first: word, expectedCases: word, expectedSelfPaid:
     return uint256(frombool(ok));
 }
 
-// The expected `approvedScope` of Appendix S.3: the requested scope `r` against
-// the grant with scope word `g`.
+// Reference result for a request and a grant scope.
 function tableApproved(r: word, g: word) returns (word) {
     if (r == 1) {
         if (g == 1) {
@@ -290,7 +288,7 @@ function tableApproved(r: word, g: word) returns (word) {
 }
 
 contract FrameLaws {
-    // G1: meet is intersection.
+    // meet is intersection.
     // #[() -> 1]
     function meetIsIntersection() public returns (uint256) {
         let ok: bool = true;
@@ -306,7 +304,7 @@ contract FrameLaws {
         return uint256(frombool(ok));
     }
 
-    // G2: join is union.
+    // join is union.
     // #[() -> 1]
     function joinIsUnion() public returns (uint256) {
         let ok: bool = true;
@@ -322,7 +320,7 @@ contract FrameLaws {
         return uint256(frombool(ok));
     }
 
-    // G3: lattice laws, for all 64 triples.
+    // lattice laws, for all 64 triples.
     // #[() -> 1]
     function latticeLaws() public returns (uint256) {
         let ok: bool = true;
@@ -373,7 +371,7 @@ contract FrameLaws {
         return uint256(frombool(ok));
     }
 
-    // G4: scope words round-trip; the named grants have the documented words.
+    // scope words round-trip; the named grants have the documented words.
     // #[() -> 1]
     function scopeWordsRoundTrip() public returns (uint256) {
         let ok: bool = true;
@@ -453,7 +451,7 @@ contract FrameLaws {
         return uint256(frombool(ok));
     }
 
-    // D3: join is per scope (documented, not a defect).
+    // D3: join is per scope.
     // #[() -> 1]
     function joinIsPerScope() public returns (uint256) {
         let ok: bool = true;
@@ -531,78 +529,23 @@ contract FrameLaws {
         return uint256(frombool(ok));
     }
 
-    // S1: shape matching agrees with the reference predicates on every frame
-    // list of length 1 and 2, with the match counts of Appendix S.4.
-    // #[() -> 1]
-    function shapesLength1() public returns (uint256) {
-        return checkSlice(1, symbolCount(), 8, 1, 0);
-    }
-
-    // #[() -> 1]
-    function shapesLength2() public returns (uint256) {
-        return checkSlice(2, symbolCount(), 176, 3, 2);
-    }
-
-    // Length 3 is split by the symbol of frame 0 so that each call stays within
-    // the gas of one call: 11 slices. Frame 0 symbol 2 is PROOF, 8 is VERIFY
-    // with scope 2 (execution) for this account, 10 is VERIFY with scope 3.
-    // Every slice has 176 cases from the positions 1 and 2, and 121 more when
-    // frame 0 is a VERIFY frame (symbols 3 to 10). SelfPaid matches 3 lists
-    // after a PROOF and 4 after symbol 10; Sponsored 2 after a PROOF and 4
-    // after symbol 8; the slices sum to 2904 cases, 7 and 6 matches.
-    // #[() -> 1]
-    function shapesLength3First0() public returns (uint256) {
-        return checkSlice(3, 0, 176, 0, 0);
-    }
-
-    // #[() -> 1]
-    function shapesLength3First1() public returns (uint256) {
-        return checkSlice(3, 1, 176, 0, 0);
-    }
-
-    // #[() -> 1]
-    function shapesLength3First2() public returns (uint256) {
-        return checkSlice(3, 2, 176, 3, 2);
-    }
-
-    // #[() -> 1]
-    function shapesLength3First3() public returns (uint256) {
-        return checkSlice(3, 3, 297, 0, 0);
-    }
-
-    // #[() -> 1]
-    function shapesLength3First4() public returns (uint256) {
-        return checkSlice(3, 4, 297, 0, 0);
-    }
-
-    // #[() -> 1]
-    function shapesLength3First5() public returns (uint256) {
-        return checkSlice(3, 5, 297, 0, 0);
-    }
-
-    // #[() -> 1]
-    function shapesLength3First6() public returns (uint256) {
-        return checkSlice(3, 6, 297, 0, 0);
-    }
-
-    // #[() -> 1]
-    function shapesLength3First7() public returns (uint256) {
-        return checkSlice(3, 7, 297, 0, 0);
-    }
-
-    // #[() -> 1]
-    function shapesLength3First8() public returns (uint256) {
-        return checkSlice(3, 8, 297, 0, 4);
-    }
-
-    // #[() -> 1]
-    function shapesLength3First9() public returns (uint256) {
-        return checkSlice(3, 9, 297, 0, 0);
-    }
-
-    // #[() -> 1]
-    function shapesLength3First10() public returns (uint256) {
-        return checkSlice(3, 10, 297, 4, 0);
+    // Each length-three slice fixes the symbol of the first frame to bound call gas.
+    // The slices cover 2,904 lists with seven self-paid and six sponsored matches.
+    // #[(1, 11, 8, 1, 0) -> 1]
+    // #[(2, 11, 176, 3, 2) -> 1]
+    // #[(3, 0, 176, 0, 0) -> 1]
+    // #[(3, 1, 176, 0, 0) -> 1]
+    // #[(3, 2, 176, 3, 2) -> 1]
+    // #[(3, 3, 297, 0, 0) -> 1]
+    // #[(3, 4, 297, 0, 0) -> 1]
+    // #[(3, 5, 297, 0, 0) -> 1]
+    // #[(3, 6, 297, 0, 0) -> 1]
+    // #[(3, 7, 297, 0, 0) -> 1]
+    // #[(3, 8, 297, 0, 4) -> 1]
+    // #[(3, 9, 297, 0, 0) -> 1]
+    // #[(3, 10, 297, 4, 0) -> 1]
+    function checkSlice(n: uint256, first: uint256, expectedCases: uint256, expectedSelfPaid: uint256, expectedSponsored: uint256) public returns (uint256) {
+        return checkShapeSlice(Typedef.rep(n), Typedef.rep(first), Typedef.rep(expectedCases), Typedef.rep(expectedSelfPaid), Typedef.rep(expectedSponsored));
     }
 
     // The same transactions match before a trailing ASSERT frame is added.
@@ -624,7 +567,6 @@ contract FrameLaws {
             ));
     }
 
-    // S2 (positive part): the standard shapes are well formed.
     // #[() -> 1]
     function standardShapesAreWellFormed() public returns (uint256) {
         let ok: bool = true;

@@ -448,17 +448,9 @@ pub(crate) fn module_manual_generic_abi_diagnostics<'db>(
     diagnostics
 }
 
-/// Refuses `MethodArgsSig` instances written outside the standard library.
-///
-/// `MethodArgsSig` is the argument signature that the standard dispatch
-/// module reads when it computes a method's signature string and selector.
-/// A user instance would make that computation disagree with the signature
-/// that the compiler reports for the method's parameter types, like a manual
-/// `SigString` instance does (see `ManualAbiEvidence`). Generated dispatch
-/// replaces the compared selector with the reported one, so the disagreement
-/// is not observable in the compiled selector, but it is refused all the same.
-/// The instances for the entry types that dispatch supplies live in the
-/// standard library.
+/// Refuses manual argument signatures outside the standard library. Generated
+/// dispatch uses the ABI surface selector, and the standard instances omit
+/// context parameters from method signatures.
 fn manual_method_args_sig_diagnostics<'db>(
     db: &'db dyn Db,
     module: Module<'db>,

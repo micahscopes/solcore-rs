@@ -337,12 +337,7 @@ function enterSelf() returns (SelfCall) {
     return SelfCall;
 }
 
-// Whether this call is the top-level call of a VERIFY frame: the caller is the
-// entry point, which no ordinary call has, and the executing frame is in VERIFY
-// mode. It never halts, in a frame transaction or outside one: the frame
-// instructions are reached only after the caller check, which fails in every
-// ordinary call. An account that treats empty call data as its validation entry
-// in a VERIFY frame and as a plain transfer anywhere else asks this first.
+// Check the entry-point caller before reading any frame instruction.
 function inVerifyFrame() returns (bool) {
     if (caller() != Typedef.rep(entryPoint())) {
         return false;
@@ -620,27 +615,22 @@ impl<a, b> Slot<Then<a, b>> where a: Slot, b: Slot {
 
 // Small functions keep the frames of the Yul path shallow.
 
-// Whether frame `at` is in the frame list.
 function frameExists<c>(ctx: c, at: uint256) returns (bool) where c: TxView {
     return Typedef.rep(at) < Typedef.rep(TxView.frameCount(ctx));
 }
 
-// Whether frame `at` is the frame that is executing.
 function isCurrentFrame<c>(ctx: c, at: uint256) returns (bool) where c: TxView {
     return Typedef.rep(at) == Typedef.rep(TxView.current(ctx));
 }
 
-// Whether frame `at`, which exists, targets the executing account.
 function frameIsOwn<c>(ctx: c, at: uint256) returns (bool) where c: TxView {
     return TxView.frameTarget(ctx, at) == TxView.thisAddress(ctx);
 }
 
-// The position after frame `at`.
 function nextFrame(at: uint256) returns (uint256) {
     return uint256(Typedef.rep(at) + 1);
 }
 
-// Whether frame `at`, which exists, is a VERIFY frame asked to approve `scope`.
 function verifyFrameAsks<c>(ctx: c, at: uint256, scope: word) returns (bool) where c: TxView {
     if (TxView.frameMode(ctx, at) == frameModeVerify()) {
         return TxView.frameScope(ctx, at) == scope;
@@ -666,7 +656,6 @@ function skipModes<c>(ctx: c, at: uint256, a: word, b: word) returns (uint256) w
     return j;
 }
 
-// Whether frame `at`, which exists, has mode `a` or `b`.
 function frameModeIs<c>(ctx: c, at: uint256, a: word, b: word) returns (bool) where c: TxView {
     let m: word = TxView.frameMode(ctx, at);
     return m == a || m == b;

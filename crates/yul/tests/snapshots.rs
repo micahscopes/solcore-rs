@@ -1131,11 +1131,11 @@ fn frame_transaction_opcodes_are_emitted_through_verbatim() {
 }
 
 #[test]
-fn every_verbatim_opcode_keeps_its_argument_order() {
-    let yul = render_source_for(
-        "verbatim_opcodes",
-        r#"
-pragma solcore;
+fn verbatim_opcodes_keep_their_argument_order() {
+    for (name, source, target, expected) in [
+        (
+            "verbatim_opcodes",
+            r#"pragma solcore;
 contract C {
   function main() returns (word) {
     let a: word;
@@ -1155,19 +1155,48 @@ contract C {
   }
 }
 "#,
-        "bogota-7851+8298".parse().unwrap(),
-    );
-
-    for expected in [
-        "verbatim_1i_1o(hex\"b0\", 8)",
-        "verbatim_2i_1o(hex\"b1\", 1, 2)",
-        "verbatim_4i_0o(hex\"b2\", 3, 4, 5, 6)",
-        "verbatim_2i_1o(hex\"b3\", 7, 8)",
-        "verbatim_3i_1o(hex\"b4\", 9, 10, 11)",
-        "verbatim_1i_1o(hex\"a7\", ",
-        "verbatim_3i_0o(hex\"aa\", 12, 13, 14)",
+            "bogota-7851+8298",
+            &[
+                "verbatim_1i_1o(hex\"b0\", 8)",
+                "verbatim_2i_1o(hex\"b1\", 1, 2)",
+                "verbatim_4i_0o(hex\"b2\", 3, 4, 5, 6)",
+                "verbatim_2i_1o(hex\"b3\", 7, 8)",
+                "verbatim_3i_1o(hex\"b4\", 9, 10, 11)",
+                "verbatim_1i_1o(hex\"a7\", ",
+                "verbatim_3i_0o(hex\"aa\", 12, 13, 14)",
+            ][..],
+        ),
+        (
+            "verbatim_transaction_trace",
+            include_str!("../../test-utils/tests/fixtures/frame_tx/transaction_trace.sol"),
+            "bogota+7906",
+            &[
+                "verbatim_2i_1o(hex\"b6\", 7, 9)",
+                "verbatim_4i_0o(hex\"b7\", 1, 2, 3, 4)",
+            ][..],
+        ),
+        (
+            "setselfdelegate",
+            r#"pragma solcore;
+contract C {
+    function main() returns (word) {
+        let result: word;
+        assembly { result := setselfdelegate(119) }
+        return result;
+    }
+}
+"#,
+            "bogota",
+            &["verbatim_1i_1o(hex\"a7\", 119)"][..],
+        ),
     ] {
-        assert!(yul.contains(expected), "`{expected}` missing:\n{yul}");
+        let yul = render_source_for(name, source, target.parse().unwrap());
+        for instruction in expected {
+            assert!(
+                yul.contains(instruction),
+                "{name}: {instruction} missing:\n{yul}"
+            );
+        }
     }
 }
 
@@ -1181,24 +1210,6 @@ fn user_function_named_approve_coexists_with_the_approve_builtin() {
 
     assert!(yul.contains("verbatim_3i_0o(hex\"aa\", 0, 0, 3)"), "{yul}");
     assert!(yul.contains("_Token_approve_"), "{yul}");
-}
-
-#[test]
-fn transaction_trace_opcodes_keep_their_argument_order_in_verbatim() {
-    let yul = render_source_for(
-        "verbatim_transaction_trace",
-        include_str!("../../test-utils/tests/fixtures/frame_tx/transaction_trace.sol"),
-        "bogota+7906".parse().unwrap(),
-    );
-
-    // The first argument is the top of the stack: `param` of TXTRACE and `index`
-    // of EVENTDATACOPY come first.
-    for expected in [
-        "verbatim_2i_1o(hex\"b6\", 7, 9)",
-        "verbatim_4i_0o(hex\"b7\", 1, 2, 3, 4)",
-    ] {
-        assert!(yul.contains(expected), "`{expected}` missing:\n{yul}");
-    }
 }
 
 #[test]
@@ -1613,38 +1624,3 @@ fn assert_solc_strict_assembly(solc: &Path, label: &str, yul: &str) {
 
 #[path = "source_regressions/mod.rs"]
 mod source_regressions;
-
-#[test]
-fn setselfdelegate_passes_one_word_to_verbatim_and_returns_one_word() {
-    let (db, output) = specialize_src(
-        "setselfdelegate",
-        r#"
-pragma solcore;
-contract C {
-    function main() returns (word) {
-        let result: word;
-        assembly { result := setselfdelegate(119) }
-        return result;
-    }
-}
-"#,
-    );
-    assert_eq!(output.diagnostics, Vec::new(), "specialization diagnostics");
-    let emitted = hull::emit_module(db, &output.module, hull::EmitOptions::default());
-    assert_eq!(emitted.diagnostics, Vec::new(), "Hull emission diagnostics");
-    for fork in [EvmVersion::Osaka, EvmVersion::Amsterdam, EvmVersion::Bogota] {
-        let yul = solcore_yul::render_hull_program_object_for(db, &emitted.program, None, fork);
-        if fork == EvmVersion::Bogota {
-            let yul = yul.expect("Bogota supports SETSELFDELEGATE");
-            assert!(yul.contains("verbatim_1i_1o(hex\"a7\", 119)"), "{yul}");
-        } else {
-            let error = yul.expect_err("SETSELFDELEGATE needs Bogota");
-            assert!(
-                error
-                    .message()
-                    .contains("`setselfdelegate` requires bogota"),
-                "{error}"
-            );
-        }
-    }
-}

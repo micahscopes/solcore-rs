@@ -751,9 +751,7 @@ function setcodefrom(source: word) returns (word) {
     return res;
 }
 
-// The two functions below wrap opcodes of EIP-7906 (transaction trace), which
-// builds on frame transactions. Both halt unless they run in an assertion frame
-// of a frame transaction and require `--evm-version bogota+7906`.
+// EIP-7906 trace instructions require `--evm-version bogota+7906` and an ASSERT frame.
 function txtrace(param: word, index: word) returns (word) {
     let res;
     assembly {
