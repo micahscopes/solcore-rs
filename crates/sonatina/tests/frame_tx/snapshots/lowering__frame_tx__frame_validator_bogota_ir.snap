@@ -1,5 +1,6 @@
 ---
-source: crates/sonatina/tests/lowering.rs
+source: crates/sonatina/tests/frame_tx/mod.rs
+assertion_line: 51
 expression: ir
 ---
 target = "evm-ethereum-bogota"
@@ -70,42 +71,9 @@ func private %solcore_fn_19_object0_2einner0_2einit_63_Typedef_5frep_5fd050560b4
         return v0;
 }
 
-func private %solcore_fn_19_object0_2einner0_2einit_44_Typedef_5frep_5fd87df7559_24uint256_5fd2edb4603_5fword(v0.i256) -> i256 {
-    block0:
-        return v0;
-}
-
 func private %solcore_fn_19_object0_2einner0_2einit_44_Typedef_5frep_5fd9c7746dd_24bytes32_5fdf8867aaf_5fword(v0.i256) -> i256 {
     block0:
         return v0;
-}
-
-func private %solcore_fn_19_object0_2einner0_2einit_44_Typedef_5frep_5fdfeae7106_24address_5fdc0f875a4_5fword(v0.i256) -> i256 {
-    block0:
-        return v0;
-}
-
-func private %solcore_fn_19_object0_2einner0_2einit_30_eip8141_5fapproveFrame_5fd061c942f(v0.i256) {
-    block0:
-        v2.i256 = call %solcore_fn_19_object0_2einner0_2einit_44_Typedef_5frep_5fd87df7559_24uint256_5fd2edb4603_5fword v0;
-        call %solcore_fn_19_object0_2einner0_2einit_26_opcodes_5fapprove_5f_5fde3e982eb 0.i256 0.i256 v2;
-        return;
-}
-
-func private %solcore_fn_19_object0_2einner0_2einit_26_eip8141_5fhasClaim_5fdfcf1a847(v0.i256, v1.i256, v2.i256) -> i1 {
-    block0:
-        v3.i256 = call %solcore_fn_19_object0_2einner0_2einit_44_Typedef_5frep_5fdfeae7106_24address_5fdc0f875a4_5fword v0;
-        v4.i256 = call %solcore_fn_19_object0_2einner0_2einit_44_Typedef_5frep_5fd9c7746dd_24bytes32_5fdf8867aaf_5fword v1;
-        v5.i256 = call %solcore_fn_19_object0_2einner0_2einit_44_Typedef_5frep_5fd9c7746dd_24bytes32_5fdf8867aaf_5fword v2;
-        v6.i256 = call %solcore_fn_19_object0_2einner0_2einit_26_opcodes_5fhasclaim_5fd0ae7f40f v3 v4 v5;
-        v7.i1 = call %solcore_fn_19_object0_2einner0_2einit_20_std_5ftobool_5fde86a7d7e v6;
-        return v7;
-}
-
-func private %solcore_fn_19_object0_2einner0_2einit_27_eip8141_5ftxSigHash_5fd781e5206() -> i256 {
-    block0:
-        v1.i256 = call %solcore_fn_19_object0_2einner0_2einit_25_opcodes_5ftxparam_5fdfe11db6c 8.i256;
-        return v1;
 }
 
 func private %solcore_fn_19_object0_2einner0_2einit_34_main_5fFrameValidator_5fmain_5fd1e3b8cf8() -> i256 {
@@ -117,32 +85,28 @@ func private %solcore_fn_19_object0_2einner0_2einit_34_main_5fFrameValidator_5fm
 func private %solcore_fn_19_object0_2einner0_2einit_38_main_5fFrameValidator_5fvalidate_5fd6be9ec69() -> i256 {
     block0:
         v2.i256 = call %solcore_fn_19_object0_2einner0_2einit_78_CanStore_5fload_5fd439452e4_24storage_5fda801a38cLbytes32_5fdf8867aafJ_5fbytes32_5fdf8867aaf 0.i256;
-        v3.i256 = call %solcore_fn_19_object0_2einner0_2einit_27_eip8141_5ftxSigHash_5fd781e5206;
-        v4.i1 = call %solcore_fn_19_object0_2einner0_2einit_26_eip8141_5fhasClaim_5fdfcf1a847 33185.i256 v2 v3;
-        v6.i1 = eq v4 1.i1;
-        br v6 block2 block3;
+        v3.i256 = call %solcore_fn_19_object0_2einner0_2einit_44_Typedef_5frep_5fd9c7746dd_24bytes32_5fdf8867aaf_5fword v2;
+        v5.i256 = call %solcore_fn_19_object0_2einner0_2einit_25_opcodes_5ftxparam_5fdfe11db6c 8.i256;
+        v6.i256 = call %solcore_fn_19_object0_2einner0_2einit_26_opcodes_5fhasclaim_5fd0ae7f40f 33185.i256 v3 v5;
+        v7.i1 = call %solcore_fn_19_object0_2einner0_2einit_20_std_5ftobool_5fde86a7d7e v6;
+        v9.i1 = eq v7 1.i1;
+        br v9 block2 block3;
 
     block1:
         evm_revert 0.i256 0.i256;
 
     block2:
-        call %solcore_fn_19_object0_2einner0_2einit_30_eip8141_5fapproveFrame_5fd061c942f 3.i256;
-        jump block1;
+        evm_approve 0.i256 0.i256 3.i256;
 
     block3:
-        v10.i1 = eq v4 0.i1;
-        br v10 block4 block5;
+        v13.i1 = eq v7 0.i1;
+        br v13 block4 block5;
 
     block4:
         jump block1;
 
     block5:
         jump block1;
-}
-
-func private %solcore_fn_19_object0_2einner0_2einit_26_opcodes_5fapprove_5f_5fde3e982eb(v0.i256, v1.i256, v2.i256) {
-    block0:
-        evm_approve v0 v1 v2;
 }
 
 func private %solcore_fn_19_object0_2einner0_2einit_26_opcodes_5fhasclaim_5fd0ae7f40f(v0.i256, v1.i256, v2.i256) -> i256 {
