@@ -742,7 +742,8 @@ impl<a, b> Shape<Either<a, b>> where a: Shape, b: Shape {
 
 // The standard shapes. Each corresponds to a prefix the public mempool
 // recognizes ("self_verify", "only_verify, pay"), preceded by any number of
-// proof frames and followed by actions.
+// proof frames and followed by actions. These shapes consume the entire
+// frame list and refuse transactions with EIP-7906 ASSERT frames.
 type SelfPaid = Whole<Then<Proofs, Then<This<ExecPay>, Body>>>;
 type Sponsored = Whole<Then<Proofs, Then<This<Exec>, Then<Payer, Body>>>>;
 type SelfOrSponsored = Either<SelfPaid, Sponsored>;

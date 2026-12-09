@@ -3,6 +3,7 @@ pragma solcore;
 import * from std;
 import * from std.dispatch;
 import * from std.delivery;
+import { frameModeAssert } from std.eip7906;
 import * from std.frame;
 
 // The laws of grants, verdicts, claims and shapes (frame transaction library).
@@ -10,7 +11,8 @@ import * from std.frame;
 // view of a frame list.
 
 // One frame list for the shape tests: frame j is byte j of `packed` (bits 0-1
-// mode, bits 2-3 requested scope, bit 4 "target is this account").
+// mode, bits 2-3 requested scope, bit 4 "target is this account",
+// bit 5 ASSERT mode).
 enum FakeFrames {
     FakeFrames(word, uint256, uint256)
 }
@@ -48,6 +50,9 @@ impl TxView<FakeFrames> {
         }
     }
     function frameMode(ctx: FakeFrames, i: uint256) returns (word) {
+        if ((fakeByte(ctx, i) & 0x20) != 0) {
+            return frameModeAssert();
+        }
         return fakeByte(ctx, i) & 3;
     }
     function frameTarget(ctx: FakeFrames, i: uint256) returns (address) {
@@ -576,6 +581,25 @@ contract FrameLaws {
     // #[() -> 1]
     function shapesLength3First10() public returns (uint256) {
         return checkSlice(3, 10, 297, 4, 0);
+    }
+
+    // The same transactions match before a trailing ASSERT frame is added.
+    // #[() -> 1]
+    function standardShapesRefuseTrailingAssert() public returns (uint256) {
+        let selfPaid = FakeFrames(0x001d, 2, 0);
+        let sponsored = FakeFrames(0x000519, 3, 0);
+        let selfPaidWithAssert = FakeFrames(0x20001d, 3, 0);
+        let sponsoredWithAssert = FakeFrames(0x20000519, 4, 0);
+        return verdict(
+            Shape.matches(@SelfPaid, selfPaid) &&
+            Shape.matches(@Sponsored, sponsored) &&
+            Shape.matches(@SelfOrSponsored, selfPaid) &&
+            Shape.matches(@SelfOrSponsored, sponsored) &&
+            !Shape.matches(@SelfPaid, selfPaidWithAssert) &&
+            !Shape.matches(@Sponsored, sponsoredWithAssert) &&
+            !Shape.matches(@SelfOrSponsored, selfPaidWithAssert) &&
+            !Shape.matches(@SelfOrSponsored, sponsoredWithAssert)
+        );
     }
 
     // S2 (positive part): the standard shapes are well formed.
