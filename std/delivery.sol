@@ -1,4 +1,5 @@
 pragma solcore;
+pragma no-coverage-condition Deliver;
 
 import * from std;
 import { Deliver } from std.dispatch;
