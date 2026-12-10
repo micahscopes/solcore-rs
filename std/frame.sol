@@ -31,12 +31,12 @@ import * from std.delivery;
 
 // The typed layer over the raw frame transaction instructions (EIP-8141).
 //
-// The standard contexts have EntryContext instances in this module.
-// For the standard entry types, the dispatcher supplies the context without
-// decoding it from calldata. It runs the caller, mode and shape checks for
-// Verify<s>, and the caller check for SelfCall. Outside callers cannot supply
-// either context. The constructors are private, but a contract author can
-// still obtain a context by declaring an uninitialised local of that type.
+// Dispatch supplies Verify<s> after checking the entry point, mode and shape.
+// TxView operations check its seal before reading frame data. A zero Verify
+// reverts with NotInFrame(). Grant delivery checks entry and reads the scope
+// from the executing frame. Dispatch supplies SelfCall after checking the
+// caller is the account. Calldata supplies neither context. An uninitialised
+// SelfCall local is possible, so holding it alone does not establish the caller.
 export {
     Msg(*),
     Claim,

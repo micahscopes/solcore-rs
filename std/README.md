@@ -174,23 +174,31 @@ points for transaction views and shape policies. The standard shapes
 `SelfPaid`, `Sponsored`, and `SelfOrSponsored` match the whole frame list
 and refuse lists containing ASSERT frames.
 
-The context constructors are private, and outside callers cannot use
-calldata to supply these standard contexts. Contract source can obtain a
-context value through an uninitialised local.
+The standard context constructors are private. Dispatch supplies the contexts
+without decoding call data. An uninitialised `Verify<s>` local has a zero seal.
+Transaction view operations reject it with `NotInFrame()` before reading the
+frame. An uninitialised `SelfCall` local is also possible. Dispatch checks its
+caller when supplying it to a public method.
 
 ### `std.delivery`
 
-A `Grant` approves execution, payment, or both. Dispatch uses the handler's
-`GrantContext` to get the requested scope and approves exactly that scope
-when the grant covers it. A `Verdict` stops execution on success or reverts
-with `VerdictFailed()` on failure.
+A `Grant` approves execution, payment, or both. A marker `GrantContext`
+instance lets a public method's argument type be used with a `Grant` result.
+Delivery checks the entry point and VERIFY mode, reads the executing frame's
+requested scope, and approves that scope when it is nonzero and the grant covers it.
+A `Verdict` stops execution on success or reverts with `VerdictFailed()` on
+failure.
 
 ### Entry types and targets
 
-`pragma entry-type` marks types excluded from the ABI signature and JSON.
-Public methods declare any context parameters before ordinary ABI
-parameters. With the standard dispatch instances, the context takes no
-calldata, and a `Grant` or `Verdict` result is delivered directly.
+An `EntryContext<T>` instance supplies a public method's context by calling
+`enter`. Declare context parameters before ABI parameters. Context parameters
+take no call data and are omitted from the signature and ABI inputs.
+
+For non-payable methods, a `Deliver<R, Args>` instance handles the result
+and the method arguments through `deliver`. A delivered result has no ABI
+outputs. Declare either instance in the module that defines its data type.
+A type that dispatch supplies or delivers cannot declare its own ABI instances.
 
 [Yul and Sonatina accept the same target options](../README.md#choose-an-evm-fork-and-proposals).
 The execution engine must support the enabled proposals. Opcode numbers
