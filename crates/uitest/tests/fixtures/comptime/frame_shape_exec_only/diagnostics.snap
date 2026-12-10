@@ -10,5 +10,5 @@ error[SC0409]: comptime evaluation failed: comptime let 'shape_error_0x5305_the_
 314 |     let shape_error_0x5304_payment_is_approved_before_execution: comptime<word> = shapeRule(violation, paymentBeforeExecution());
 315 |     let shape_error_0x5305_the_frames_do_not_approve_both_execution_and_payment: comptime<word> = shapeRule(violation, incompleteApproval());
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ comptime evaluation failed here
-316 |     if (caller() != Typedef.rep(entryPoint())) {
+316 |     verifyFrameIndex();
     |
