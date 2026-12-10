@@ -14,12 +14,8 @@ impl EntryContext<Ctx> {
     }
 }
 
-// Delivery still uses the scope supplied by this instance.
-impl GrantContext<Ctx> {
-    function requestedScope(a: Ctx) returns (word) {
-        return 3;
-    }
-}
+// EntryContext supplies Ctx. Delivery checks VERIFY and reads the frame's scope.
+impl GrantContext<Ctx> {}
 
 contract C {
     function validate(c: Ctx) public returns (Grant) {

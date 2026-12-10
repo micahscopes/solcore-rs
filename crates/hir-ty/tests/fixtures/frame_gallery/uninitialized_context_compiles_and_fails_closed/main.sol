@@ -5,8 +5,8 @@ import * from std.dispatch;
 import * from std.delivery;
 import * from std.frame;
 
-// A context declared without a value. The language accepts an uninitialized
-// `let`; the value is then not made by `enterVerify`.
+// The uninitialised Verify is zero. proves opens it through frameOf and
+// reverts NotInFrame() before HASCLAIM, as checked by the frame entry E2E test.
 function forged(pk: SphincsKey) returns (bool) {
     let v: Verify<SelfPaid>;
     return proves(v, @LeanSphincs, pk, Msg.SigHash);

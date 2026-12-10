@@ -225,10 +225,10 @@ function proves<c, v, k>(ctx: c, p: Proxy<v>, key: k, m: Msg) returns (bool) whe
 
 // --- Contexts ---
 
-// A VERIFY frame whose transaction matches the shape `s`: (the index of the
-// current frame, the scope word the frame was asked to approve).
+// A VERIFY frame whose transaction matches the shape s.
+// The seal is 1 when made by enterVerify. The zero value fails the seal check.
 enum Verify<s> {
-    Verify(uint256, word)
+    Verify(word)
 }
 
 // A call from the account itself.
@@ -236,45 +236,45 @@ enum SelfCall {
     SelfCall
 }
 
-impl<s> TxView<Verify<s>> {
-    function sigHash(ctx: Verify<s>) returns (bytes32) {
+impl TxView<Frame> {
+    function sigHash(ctx: Frame) returns (bytes32) {
         return bytes32(txparam(txParamSigHash()));
     }
-    function sender(ctx: Verify<s>) returns (address) {
+    function sender(ctx: Frame) returns (address) {
         return address(txparam(txParamSender()));
     }
-    function maxFee(ctx: Verify<s>) returns (uint256) {
+    function maxFee(ctx: Frame) returns (uint256) {
         return uint256(txparam(txParamMaxFee()));
     }
-    function frameCount(ctx: Verify<s>) returns (uint256) {
+    function frameCount(ctx: Frame) returns (uint256) {
         return uint256(txparam(txParamFrameCount()));
     }
-    function current(ctx: Verify<s>) returns (uint256) {
-        match (ctx) {
-            case Verify(i, _) {
-                return i;
-            }
-        }
+
+    function current(ctx: Frame) returns (uint256) {
+        return uint256(txparam(txParamCurrentFrameIndex()));
     }
-    function frameMode(ctx: Verify<s>, i: uint256) returns (word) {
+
+    function frameMode(ctx: Frame, i: uint256) returns (word) {
         return frameparam(Typedef.rep(i), frameParamMode());
     }
-    function frameTarget(ctx: Verify<s>, i: uint256) returns (address) {
+    function frameTarget(ctx: Frame, i: uint256) returns (address) {
         return address(frameparam(Typedef.rep(i), frameParamResolvedTarget()));
     }
-    function frameScope(ctx: Verify<s>, i: uint256) returns (word) {
+    function frameScope(ctx: Frame, i: uint256) returns (word) {
         return frameparam(Typedef.rep(i), frameParamAllowedScope());
     }
-    function frameValue(ctx: Verify<s>, i: uint256) returns (uint256) {
+    function frameValue(ctx: Frame, i: uint256) returns (uint256) {
         return uint256(frameparam(Typedef.rep(i), frameParamValue()));
     }
-    function frameWord(ctx: Verify<s>, i: uint256, offset: uint256) returns (word) {
+
+    function frameWord(ctx: Frame, i: uint256, offset: uint256) returns (word) {
         return framedataload(Typedef.rep(offset), Typedef.rep(i));
     }
-    function thisAddress(ctx: Verify<s>) returns (address) {
+    function thisAddress(ctx: Frame) returns (address) {
         return address(currentAddress());
     }
-    function hasClaim(ctx: Verify<s>, claim: Claim) returns (bool) {
+
+    function hasClaim(ctx: Frame, claim: Claim) returns (bool) {
         match (claim) {
             case Claim(verifier, key, m) {
                 return tobool(hasclaim(Typedef.rep(verifier), Typedef.rep(key), messageWord(m)));
@@ -313,20 +313,11 @@ function enterVerify<s>(p: Proxy<s>) returns (Verify<s>) where s: Shape {
     let shape_error_0x5303_a_scope_is_approved_twice: comptime<word> = shapeRule(violation, repeatedApproval());
     let shape_error_0x5304_payment_is_approved_before_execution: comptime<word> = shapeRule(violation, paymentBeforeExecution());
     let shape_error_0x5305_the_frames_do_not_approve_both_execution_and_payment: comptime<word> = shapeRule(violation, incompleteApproval());
-    if (caller() != Typedef.rep(entryPoint())) {
-        revertNotInFrame();
-    }
-    let i: word = txparam(txParamCurrentFrameIndex());
-    let m: word = frameparam(i, frameParamMode());
-    if (m != frameModeVerify()) {
-        revertWrongMode(frameModeVerify(), m);
-    }
-    let r: word = frameparam(i, frameParamAllowedScope());
-    let v: Verify<s> = Verify(uint256(i), r);
-    if (!Shape.matches(p, v)) {
+    verifyFrameIndex();
+    if (!Shape.matches(p, Frame)) {
         revertShapeMismatch();
     }
-    return v;
+    return Verify(1);
 }
 
 // Makes the context of a call from the account itself.
@@ -743,6 +734,61 @@ type SelfPaid = Whole<Then<Proofs, Then<This<ExecPay>, Body>>>;
 type Sponsored = Whole<Then<Proofs, Then<This<Exec>, Then<Payer, Body>>>>;
 type SelfOrSponsored = Either<SelfPaid, Sponsored>;
 
+enum Frame {
+    Frame
+}
+
+// Opens a context. An uninitialised Verify reverts with NotInFrame().
+function frameOf<s>(v: Verify<s>) returns (Frame) {
+    match (v) {
+        case Verify(seal) {
+            if (seal == 0) {
+                revertNotInFrame();
+            }
+        }
+    }
+    return Frame;
+}
+
+impl<s> TxView<Verify<s>> {
+    function sigHash(ctx: Verify<s>) returns (bytes32) {
+        return TxView.sigHash(frameOf(ctx));
+    }
+    function sender(ctx: Verify<s>) returns (address) {
+        return TxView.sender(frameOf(ctx));
+    }
+    function maxFee(ctx: Verify<s>) returns (uint256) {
+        return TxView.maxFee(frameOf(ctx));
+    }
+    function frameCount(ctx: Verify<s>) returns (uint256) {
+        return TxView.frameCount(frameOf(ctx));
+    }
+    function current(ctx: Verify<s>) returns (uint256) {
+        return TxView.current(frameOf(ctx));
+    }
+    function frameMode(ctx: Verify<s>, i: uint256) returns (word) {
+        return TxView.frameMode(frameOf(ctx), i);
+    }
+    function frameTarget(ctx: Verify<s>, i: uint256) returns (address) {
+        return TxView.frameTarget(frameOf(ctx), i);
+    }
+    function frameScope(ctx: Verify<s>, i: uint256) returns (word) {
+        return TxView.frameScope(frameOf(ctx), i);
+    }
+    function frameValue(ctx: Verify<s>, i: uint256) returns (uint256) {
+        return TxView.frameValue(frameOf(ctx), i);
+    }
+    function frameWord(ctx: Verify<s>, i: uint256, offset: uint256) returns (word) {
+        return TxView.frameWord(frameOf(ctx), i, offset);
+    }
+    function thisAddress(ctx: Verify<s>) returns (address) {
+        return TxView.thisAddress(frameOf(ctx));
+    }
+    function hasClaim(ctx: Verify<s>, claim: Claim) returns (bool) {
+        return TxView.hasClaim(frameOf(ctx), claim);
+    }
+}
+
 impl<s> EntryContext<Verify<s>> where s: Shape {
     function enter(p: Proxy<Verify<s>>) returns (Verify<s>) {
         return enterVerify(@s);
@@ -755,24 +801,6 @@ impl EntryContext<SelfCall> {
     }
 }
 
-// The scope word of a VERIFY frame's context is the scope the frame was asked
-// to approve.
-impl<s> GrantContext<Verify<s>> {
-    function requestedScope(a: Verify<s>) returns (word) {
-        match (a) {
-            case Verify(_, r) {
-                return r;
-            }
-        }
-    }
-}
+impl<s> GrantContext<Verify<s>> {}
 
-impl<s, rest> GrantContext<(Verify<s>, rest)> {
-    function requestedScope(a: (Verify<s>, rest)) returns (word) {
-        match (a) {
-            case (v, _) {
-                return GrantContext.requestedScope(v);
-            }
-        }
-    }
-}
+impl<s, rest> GrantContext<(Verify<s>, rest)> {}

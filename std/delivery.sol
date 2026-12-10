@@ -2,8 +2,16 @@ pragma solcore;
 
 import * from std;
 import { Deliver } from std.dispatch;
-import { approveExecution, approvePayment } from std.eip8141;
-import { stop, mstore, revert_ } from std.opcodes;
+import {
+    approveExecution,
+    approvePayment,
+    entryPoint,
+    frameModeVerify,
+    frameParamAllowedScope,
+    frameParamMode,
+    txParamCurrentFrameIndex
+} from std.eip8141;
+import { stop, mstore, revert_, caller, txparam, frameparam } from std.opcodes;
 
 export {
     Grant(*),
@@ -24,6 +32,7 @@ export {
     held,
     deliverGrant,
     deliverVerdict,
+    verifyFrameIndex,
     revertNotInFrame,
     revertWrongMode,
     revertShapeMismatch,
@@ -172,19 +181,27 @@ impl Eq<Verdict> {
     }
 }
 
-// The scope a handler's arguments say was requested. Instances sit next to the
-// context types (std.frame).
-trait GrantContext<args> {
-    function requestedScope(a: args) returns (word);
+// Identifies argument types that dispatch may use for Grant methods.
+trait GrantContext<args> {}
+
+// Checks the entry point before executing any frame instruction.
+function verifyFrameIndex() returns (word) {
+    if (caller() != Typedef.rep(entryPoint())) {
+        revertNotInFrame();
+    }
+    let i: word = txparam(txParamCurrentFrameIndex());
+    let m: word = frameparam(i, frameParamMode());
+    if (m != frameModeVerify()) {
+        revertWrongMode(frameModeVerify(), m);
+    }
+    return i;
 }
 
-// Leaves a VERIFY frame with a grant: APPROVE of exactly the scope that the
-// context says was requested, when the grant holds it, otherwise revert
-// `Rejected(requested, granted)`. The requested scope is read from the context
-// (`GrantContext`), so a call cannot pass a scope word. APPROVE ends the
-// call.
-function deliverGrant<c>(ctx: c, g: Grant) returns (()) where c: GrantContext {
-    let requested: word = GrantContext.requestedScope(ctx);
+// Checks the VERIFY entry and approves exactly the frame's requested scope if
+// the scope is nonzero and the grant covers it. APPROVE ends the call.
+function deliverGrant(g: Grant) returns (()) {
+    let i: word = verifyFrameIndex();
+    let requested: word = frameparam(i, frameParamAllowedScope());
     let s: word = approvedScope(requested, g);
     if (s != 0) {
         assembly {
@@ -246,7 +263,7 @@ function revertVerdictFailed() returns (()) {
 
 impl<args> Deliver<Grant, args> where args: GrantContext {
     function deliver(x: Grant, a: args) returns (()) {
-        deliverGrant(a, x);
+        deliverGrant(x);
     }
 }
 

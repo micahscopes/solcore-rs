@@ -52,7 +52,7 @@ contract PqWallet {
         }
         if (inVerifyFrame()) {
             let v = enterVerify(@SelfOrSponsored);
-            deliverGrant(v, grantAllIf(ownerSigned(v, SphincsKey(pk))));
+            deliverGrant(grantAllIf(ownerSigned(v, SphincsKey(pk))));
         }
     }
 }

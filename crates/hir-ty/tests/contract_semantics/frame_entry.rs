@@ -107,6 +107,7 @@ fn frame_context_type_checking(fixture: Fixture<&str>) {
     enum Expected {
         Accepted,
         Exact(&'static str, &'static str),
+        ExactPair([(&'static str, &'static str); 2]),
         Constraint(&'static [&'static str]),
         IncludesConstraint(&'static [&'static str]),
     }
@@ -114,7 +115,7 @@ fn frame_context_type_checking(fixture: Fixture<&str>) {
 
     let name = fixture_name(&fixture);
     let expected = match name {
-        "uninitialized_context" | "user_grant_context" => Accepted,
+        "uninitialized_context_compiles_and_fails_closed" => Accepted,
         "verifier_from_input" | "qualified_claim" => Exact(
             "SC0122",
             "constructor `Claim.Claim` is not exported by module `std.frame`",
@@ -125,10 +126,14 @@ fn frame_context_type_checking(fixture: Fixture<&str>) {
         ),
         "zero_message" => Exact("SC0201", "type mismatch: expected Msg, found numeric"),
         "no_context" => Exact("SC0207", "cannot satisfy trait constraint: (): TxView"),
-        "unrequested_scope" => Exact(
-            "SC0207",
-            "cannot satisfy trait constraint: uint256: GrantContext",
-        ),
+        // The existing call checker reports both arity and the first argument's type.
+        "delivery_takes_no_scope" => ExactPair([
+            ("SC0203", "call expects 1 argument, but 2 were provided"),
+            ("SC0201", "type mismatch: expected Grant, found numeric"),
+        ]),
+        "user_grant_context_cannot_name_a_scope" => {
+            Exact("SC0202", "undefined name: GrantContext.requestedScope")
+        }
         "grant_without_context" => IncludesConstraint(&["RunContract", "approveAll", "Grant"]),
         "payable_grant" => Constraint(&["RunContract", "approveAll", "Payable", "Grant"]),
         "self_call_grant" => Constraint(&["RunContract", "approveAll", "SelfCall", "Grant"]),
@@ -151,6 +156,10 @@ fn frame_context_type_checking(fixture: Fixture<&str>) {
         Accepted => diagnostics.is_empty(),
         Exact(code, message) => matches!(diagnostics.as_slice(), [diagnostic]
             if diagnostic.code.as_deref() == Some(code) && diagnostic.message == message),
+        ExactPair(expected) => diagnostics
+            .iter()
+            .map(|diagnostic| (diagnostic.code.as_deref(), diagnostic.message.as_str()))
+            .eq(expected.map(|(code, message)| (Some(code), message))),
         Constraint(fragments) => matches!(diagnostics.as_slice(), [diagnostic]
             if has_constraint(diagnostic, fragments)),
         IncludesConstraint(fragments) => diagnostics
@@ -249,7 +258,7 @@ fn dispatch_roles_in_user_modules(fixture: Fixture<&str>) {
         "entry_context_with_abi_evidence_is_refused"
         | "removed_entry_type_pragma_has_no_meaning" => ("f(uint256)", &["x"][..], 1),
         "deliver_type_with_abi_evidence_is_refused" => ("g()", &[][..], 0),
-        "user_entry_type_with_grant_context" => ("validate()", &[][..], 0),
+        "user_entry_type_grant_is_the_frames_own_request" => ("validate()", &[][..], 0),
         _ => panic!("missing expectation for {name}"),
     };
     let (classes, ty, action): (&[&str], _, _) = match name {

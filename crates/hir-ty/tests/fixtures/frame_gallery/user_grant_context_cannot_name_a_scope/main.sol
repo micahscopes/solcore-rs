@@ -5,8 +5,7 @@ import * from std.dispatch;
 import * from std.delivery;
 import * from std.frame;
 
-// A user type with its own `GrantContext` instance is a context that names any
-// scope. `deliverGrant` approves what the instance says.
+// A user-defined GrantContext cannot choose the frame's requested scope.
 enum Mine {
     Mine
 }
@@ -18,5 +17,5 @@ impl GrantContext<Mine> {
 }
 
 function approveWhateverIWant() returns (()) {
-    return deliverGrant(Mine, grantBoth());
+    return deliverGrant(grantBoth());
 }
