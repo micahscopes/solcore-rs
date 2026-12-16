@@ -8,6 +8,10 @@ use hir::{
     span::Span,
 };
 pub use sonatina_triple::EvmVersion;
+use sonatina_triple::OperatingSystem;
+
+const FRAME_TRANSACTIONS: u16 = 8141;
+const VARIABLE_CLAIMS: u16 = 12930;
 
 pub struct Opcode {
     name: &'static str,
@@ -48,7 +52,7 @@ pub fn is_proposal_builtin(name: &str) -> bool {
 // Keep the default proposals first, so a conflict names the added proposal first.
 const PROPOSALS: &[Proposal] = &[
     Proposal {
-        number: 8141,
+        number: FRAME_TRANSACTIONS,
         default: true,
         opcodes: &[
             op("approve", 0xaa, 3, 0),
@@ -88,6 +92,11 @@ const PROPOSALS: &[Proposal] = &[
         number: 8298,
         default: false,
         opcodes: &[op("setcodefrom", 0xa7, 1, 1)],
+    },
+    Proposal {
+        number: VARIABLE_CLAIMS,
+        default: false,
+        opcodes: &[],
     },
 ];
 
@@ -197,6 +206,11 @@ impl FromStr for EvmTarget {
                 )));
             }
         }
+        if target.has_variable_claims() && !target.has_proposal(FRAME_TRANSACTIONS) {
+            return Err(TargetError::option(
+                "EIPs PR #12930 (variable claims) requires EIP-8141".to_string(),
+            ));
+        }
         for (index, proposal) in PROPOSALS
             .iter()
             .enumerate()
@@ -224,6 +238,25 @@ impl FromStr for EvmTarget {
 impl EvmTarget {
     pub fn fork(self) -> EvmVersion {
         self.fork
+    }
+
+    pub fn has_variable_claims(self) -> bool {
+        self.has_proposal(VARIABLE_CLAIMS)
+    }
+
+    pub fn operating_system(self) -> OperatingSystem {
+        if self.has_variable_claims() {
+            OperatingSystem::BogotaVariableClaims
+        } else {
+            OperatingSystem::Evm(self.fork)
+        }
+    }
+
+    fn has_proposal(self, number: u16) -> bool {
+        PROPOSALS
+            .iter()
+            .enumerate()
+            .any(|(index, proposal)| proposal.number == number && self.is_enabled(index))
     }
 
     fn is_enabled(self, index: usize) -> bool {

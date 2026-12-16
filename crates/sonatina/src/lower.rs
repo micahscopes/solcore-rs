@@ -29,13 +29,13 @@ use sonatina_ir::{
             EvmCalldataLoad, EvmCalldataSize, EvmCaller, EvmChainId, EvmCodeCopy, EvmCodeSize,
             EvmCoinBase, EvmCreate, EvmCreate2, EvmDelegateCall, EvmEventDataCopy, EvmExp,
             EvmExtCodeCopy, EvmExtCodeHash, EvmExtCodeSize, EvmFrameDataCopy, EvmFrameDataLoad,
-            EvmFrameParam, EvmGas, EvmGasLimit, EvmGasPrice, EvmHasClaim, EvmInvalid, EvmKeccak256,
-            EvmLog0, EvmLog1, EvmLog2, EvmLog3, EvmLog4, EvmMalloc, EvmMcopy, EvmMload, EvmMsize,
-            EvmMstore, EvmMstore8, EvmMulMod, EvmNumber, EvmOrigin, EvmPrevRandao, EvmReturn,
-            EvmReturnDataCopy, EvmReturnDataSize, EvmRevert, EvmSdiv, EvmSelfBalance,
-            EvmSelfDestruct, EvmSetCodeFrom, EvmSetSelfDelegate, EvmSignExtend, EvmSload, EvmSmod,
-            EvmSstore, EvmStaticCall, EvmStop, EvmTimestamp, EvmTload, EvmTstore, EvmTxParam,
-            EvmTxTrace, EvmUdiv, EvmUmod, inst_set::EvmInstSet,
+            EvmFrameParam, EvmGas, EvmGasLimit, EvmGasPrice, EvmHasClaim, EvmHasClaimMem,
+            EvmInvalid, EvmKeccak256, EvmLog0, EvmLog1, EvmLog2, EvmLog3, EvmLog4, EvmMalloc,
+            EvmMcopy, EvmMload, EvmMsize, EvmMstore, EvmMstore8, EvmMulMod, EvmNumber, EvmOrigin,
+            EvmPrevRandao, EvmReturn, EvmReturnDataCopy, EvmReturnDataSize, EvmRevert, EvmSdiv,
+            EvmSelfBalance, EvmSelfDestruct, EvmSetCodeFrom, EvmSetSelfDelegate, EvmSignExtend,
+            EvmSload, EvmSmod, EvmSstore, EvmStaticCall, EvmStop, EvmTimestamp, EvmTload,
+            EvmTstore, EvmTxParam, EvmTxTrace, EvmUdiv, EvmUmod, inst_set::EvmInstSet,
         },
         logic::{And, Clz, Not, Or, Xor},
     },
@@ -44,7 +44,7 @@ use sonatina_ir::{
     module::{FuncRef, ModuleCtx},
     types::{CompoundType, EnumReprHint, EnumVariantRef, VariantData},
 };
-use sonatina_triple::{Architecture, EvmVersion, OperatingSystem, TargetTriple, Vendor};
+use sonatina_triple::{Architecture, EvmVersion, TargetTriple, Vendor};
 use sonatina_verifier::{VerificationLevel, VerifierConfig, verify_module};
 
 use crate::TranslationError;
@@ -85,11 +85,11 @@ pub(super) fn translate_hull_program_returning_runtime_entry<'db>(
     translator.translate(program)
 }
 
-fn evm_isa(evm_version: EvmVersion) -> Evm {
+fn evm_isa(target: EvmTarget) -> Evm {
     Evm::new(TargetTriple::new(
         Architecture::Evm,
         Vendor::Ethereum,
-        OperatingSystem::Evm(evm_version),
+        target.operating_system(),
     ))
 }
 
@@ -145,7 +145,7 @@ struct Translator<'db> {
 
 impl<'db> Translator<'db> {
     fn new(db: &'db dyn HirDb, target: EvmTarget) -> Self {
-        let isa = evm_isa(target.fork());
+        let isa = evm_isa(target);
         let builder = ModuleBuilder::new(ModuleCtx::new(&isa));
         Self {
             db,
@@ -2462,6 +2462,10 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
             }
             "frameparam" => word(self.fb.insert_inst(
                 EvmFrameParam::new(self.module.inst_set(), arg(0)?, arg(1)?),
+                Type::I256,
+            )),
+            "hasclaim" if self.module.target.has_variable_claims() => word(self.fb.insert_inst(
+                EvmHasClaimMem::new(self.module.inst_set(), arg(0)?, arg(1)?, arg(2)?),
                 Type::I256,
             )),
             "hasclaim" => word(self.fb.insert_inst(

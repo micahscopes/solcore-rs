@@ -1,6 +1,7 @@
 use super::*;
 
 const OP_CALLER: u8 = 0x33;
+const OP_MSTORE8: u8 = 0x53;
 const OP_PUSH1: u8 = 0x60;
 const OP_PUSH32: u8 = 0x7f;
 const OP_SETSELFDELEGATE: u8 = 0xa7;
@@ -59,6 +60,36 @@ fn frame_transaction_validator_lowers_to_bogota_instructions() {
 }
 
 const FRAME_ACCOUNT: &str = include_str!("../fixtures/frame_tx/frame_account.sol");
+#[test]
+fn yul_hasclaim_uses_the_selected_claim_revision() {
+    let source = r#"
+pragma solcore;
+contract C {
+    function main() returns (word) {
+        let result: word;
+        assembly {
+            mstore8(0, 32)
+            result := hasclaim(1, 0, 66)
+        }
+        return result;
+    }
+}
+"#;
+    let (_, legacy_ir) = lower_source_for(source, EvmVersion::Bogota);
+    assert!(legacy_ir.contains("evm_has_claim "), "{legacy_ir}");
+    let target: EvmTarget = "bogota+12930".parse().unwrap();
+    let (module, ir) = lower_source_for(source, target);
+    assert!(ir.contains("evm_has_claim_mem "), "{ir}");
+    let bytes = compile_section_bytes(module, OptLevel::O2, "runtime");
+    for opcode in [OP_MSTORE8, OP_HASCLAIM] {
+        assert!(
+            opcode_offsets(&bytes).any(|(_, actual)| actual == opcode),
+            "{bytes:02x?}"
+        );
+    }
+    assert!("bogota-8141+12930".parse::<EvmTarget>().is_err());
+}
+
 const PQ_WALLET: &str = include_str!("../../../test-utils/tests/fixtures/frame_tx/pq_wallet.sol");
 
 #[test]

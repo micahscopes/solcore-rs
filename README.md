@@ -163,6 +163,10 @@ solcore main.sol --emit-yul --evm-version bogota-7851+8298
 | EIP-7906 | `bogota+7906` | TXTRACE, EVENTDATACOPY |
 | EIP-8250 | `bogota+8250` | None |
 | EIP-8298 | `bogota-7851+8298` | SETCODEFROM |
+| EIPs PR #12930 | `bogota+12930` | Memory-based HASCLAIM |
+
+Under `bogota+12930`, `hasclaim(verifier, offset, length)` reads the encoded
+resolved claim from memory. Include the key and message length bytes in the slice.
 
 ## Formatting Solcore
 
