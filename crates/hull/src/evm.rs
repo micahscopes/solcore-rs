@@ -8,10 +8,7 @@ use hir::{
     span::Span,
 };
 pub use sonatina_triple::EvmVersion;
-use sonatina_triple::OperatingSystem;
-
-const FRAME_TRANSACTIONS: u16 = 8141;
-const VARIABLE_CLAIMS: u16 = 12930;
+use sonatina_triple::{OperatingSystem, TargetTriple};
 
 pub struct Opcode {
     name: &'static str,
@@ -52,7 +49,7 @@ pub fn is_proposal_builtin(name: &str) -> bool {
 // Keep the default proposals first, so a conflict names the added proposal first.
 const PROPOSALS: &[Proposal] = &[
     Proposal {
-        number: FRAME_TRANSACTIONS,
+        number: 8141,
         default: true,
         opcodes: &[
             op("approve", 0xaa, 3, 0),
@@ -94,7 +91,27 @@ const PROPOSALS: &[Proposal] = &[
         opcodes: &[op("setcodefrom", 0xa7, 1, 1)],
     },
     Proposal {
-        number: VARIABLE_CLAIMS,
+        number: 12930,
+        default: false,
+        opcodes: &[],
+    },
+    Proposal {
+        number: 12907,
+        default: false,
+        opcodes: &[],
+    },
+    Proposal {
+        number: 12931,
+        default: false,
+        opcodes: &[],
+    },
+    Proposal {
+        number: 12932,
+        default: false,
+        opcodes: &[],
+    },
+    Proposal {
+        number: 12845,
         default: false,
         opcodes: &[],
     },
@@ -132,6 +149,7 @@ impl Proposal {
 pub struct EvmTarget {
     fork: EvmVersion,
     enabled: u16,
+    operating_system: OperatingSystem,
 }
 
 impl From<EvmVersion> for EvmTarget {
@@ -144,7 +162,11 @@ impl From<EvmVersion> for EvmTarget {
                 }
             }
         }
-        Self { fork, enabled }
+        Self {
+            fork,
+            enabled,
+            operating_system: OperatingSystem::Evm(fork),
+        }
     }
 }
 
@@ -206,11 +228,6 @@ impl FromStr for EvmTarget {
                 )));
             }
         }
-        if target.has_variable_claims() && !target.has_proposal(FRAME_TRANSACTIONS) {
-            return Err(TargetError::option(
-                "EIPs PR #12930 (variable claims) requires EIP-8141".to_string(),
-            ));
-        }
         for (index, proposal) in PROPOSALS
             .iter()
             .enumerate()
@@ -231,6 +248,11 @@ impl FromStr for EvmTarget {
                 }
             }
         }
+        if suffix_start < value.len() {
+            target.operating_system = TargetTriple::parse(&format!("evm-ethereum-{value}"))
+                .map_err(|error| TargetError::option(error.to_string()))?
+                .operating_system;
+        }
         Ok(target)
     }
 }
@@ -241,22 +263,11 @@ impl EvmTarget {
     }
 
     pub fn has_variable_claims(self) -> bool {
-        self.has_proposal(VARIABLE_CLAIMS)
+        self.operating_system.has_variable_claims()
     }
 
     pub fn operating_system(self) -> OperatingSystem {
-        if self.has_variable_claims() {
-            OperatingSystem::BogotaVariableClaims
-        } else {
-            OperatingSystem::Evm(self.fork)
-        }
-    }
-
-    fn has_proposal(self, number: u16) -> bool {
-        PROPOSALS
-            .iter()
-            .enumerate()
-            .any(|(index, proposal)| proposal.number == number && self.is_enabled(index))
+        self.operating_system
     }
 
     fn is_enabled(self, index: usize) -> bool {

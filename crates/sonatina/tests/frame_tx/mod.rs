@@ -93,6 +93,40 @@ contract C {
 const PQ_WALLET: &str = include_str!("../../../test-utils/tests/fixtures/frame_tx/pq_wallet.sol");
 
 #[test]
+fn composed_proposals_reach_the_sonatina_target() {
+    for target in [
+        "bogota-8141+7906",
+        "bogota+12930+12931",
+        "bogota+12931+12932",
+        "bogota+12930+12845",
+    ] {
+        assert!(target.parse::<EvmTarget>().is_err(), "{target}");
+    }
+    let target: EvmTarget = "bogota+7906+12907+12930+12931+12932".parse().unwrap();
+    let (module, ir) = lower_source_for(
+        "pragma solcore;
+contract C {
+    function main() returns (word) {
+        let result: word;
+        assembly {
+            result := txparam(16)
+        }
+        return result;
+    }
+}",
+        target,
+    );
+    assert!(
+        ir.contains("evm-ethereum-bogota+7906+12907+12930+12931+12932"),
+        "{ir}"
+    );
+    assert!(
+        opcode_offsets(&compile_section_bytes(module, OptLevel::O2, "runtime"))
+            .any(|(_, opcode)| opcode == OP_TXPARAM)
+    );
+}
+
+#[test]
 fn frame_contracts_compile_to_bogota_runtime() {
     for (name, source, file_urls, optimizations, opcodes, snapshot) in [
         (

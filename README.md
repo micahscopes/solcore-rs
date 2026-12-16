@@ -164,9 +164,14 @@ solcore main.sol --emit-yul --evm-version bogota-7851+8298
 | EIP-8250 | `bogota+8250` | None |
 | EIP-8298 | `bogota-7851+8298` | SETCODEFROM |
 | EIPs PR #12930 | `bogota+12930` | Memory-based HASCLAIM |
+| EIPs PR #12907 | `bogota+12907` | APPROVE encoding unchanged |
+| EIPs PRs #12931 and #12932 | `bogota+12930+12931+12932` | TXPARAM selector 0x10 |
+| EIPs PR #12845 | `bogota+12845` | SSZ signing with word claims |
 
 Under `bogota+12930`, `hasclaim(verifier, offset, length)` reads the encoded
 resolved claim from memory. Include the key and message length bytes in the slice.
+The 40-byte signing proposals must be enabled together with variable claims.
+The SSZ proposal selects its separate 32-byte signing and word-claim revision.
 
 ## Formatting Solcore
 
