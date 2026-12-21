@@ -35,7 +35,7 @@ use sonatina_ir::{
             EvmPrevRandao, EvmReturn, EvmReturnDataCopy, EvmReturnDataSize, EvmRevert, EvmSdiv,
             EvmSelfBalance, EvmSelfDestruct, EvmSetCodeFrom, EvmSetSelfDelegate, EvmSignExtend,
             EvmSload, EvmSmod, EvmSstore, EvmStaticCall, EvmStop, EvmTimestamp, EvmTload,
-            EvmTstore, EvmTxParam, EvmTxTrace, EvmUdiv, EvmUmod, inst_set::EvmInstSet,
+            EvmTstore, EvmTxParam, EvmTxTrace, EvmUdiv, EvmUmod, EvmVouch, inst_set::EvmInstSet,
         },
         logic::{And, Clz, Not, Or, Xor},
     },
@@ -2437,10 +2437,27 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                 ));
                 BuiltinOutcome::Terminated
             }
-            "txparam" => word(
-                self.fb
-                    .insert_inst(EvmTxParam::new(self.module.inst_set(), arg(0)?), Type::I256),
-            ),
+            "txparam" => {
+                let selector = arg(0)?;
+                if self
+                    .fb
+                    .func
+                    .dfg
+                    .value_imm(selector)
+                    .is_some_and(|imm| imm.as_i256() == I256::from(0x08))
+                {
+                    self.module
+                        .target
+                        .check_txparam_selector(0x08)
+                        .map_err(|error| {
+                            TranslationError::from_diagnostic(error.at(self.module.db, span))
+                        })?;
+                }
+                word(
+                    self.fb
+                        .insert_inst(EvmTxParam::new(self.module.inst_set(), selector), Type::I256),
+                )
+            }
             "framedataload" => word(self.fb.insert_inst(
                 EvmFrameDataLoad::new(self.module.inst_set(), arg(0)?, arg(1)?),
                 Type::I256,
@@ -2492,6 +2509,15 @@ impl<'a, 'db> FunctionLowerer<'a, 'db> {
                     arg(1)?,
                     arg(2)?,
                     arg(3)?,
+                ));
+                BuiltinOutcome::Unit
+            }
+            // EIP-8565 (tentative opcode 0xa5). `vouch(key, val)` has `key` on top of the stack.
+            "vouch" => {
+                self.fb.insert_inst_no_result(EvmVouch::new(
+                    self.module.inst_set(),
+                    arg(0)?,
+                    arg(1)?,
                 ));
                 BuiltinOutcome::Unit
             }

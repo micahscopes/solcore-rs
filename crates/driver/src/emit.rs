@@ -387,13 +387,18 @@ pub(crate) fn backend_outputs(
             .push((target.clone(), hull::pretty_program(db, &program)));
     }
     if let Some(target) = &args.emit_yul {
-        let yul = yul::render_hull_program_object_for(
+        let body = yul::render_hull_program_object_for(
             db,
             &program,
             args.emit_yul_object.as_deref(),
             args.evm_target,
         )
         .map_err(|err| translation_failure("Yul", err.into_diagnostic()))?;
+        let yul = format!(
+            "// evm-version: {}\n// evm-proposals: {}\n{body}",
+            args.evm_target.canonical(),
+            hull::evm::EVM_PROPOSALS_TOML_SHA256,
+        );
         outputs.writes.push((target.clone(), yul));
     }
     if let Some(target) = &args.emit_sonatina {
@@ -443,11 +448,20 @@ pub(crate) fn backend_outputs(
                     "Sonatina did not produce a geas creation section".to_owned(),
                 )
             })?;
-        let generator = geas_generator();
-        let listing = geas.display_with_header(Some(&generator)).to_string();
+        let header = geas_header(args.evm_target);
+        let listing = geas.display_with_header(Some(&header)).to_string();
         outputs.file(path.clone(), listing);
     }
     Ok(diagnostics)
+}
+
+fn geas_header(target: hull::evm::EvmTarget) -> String {
+    format!(
+        "{}\nevm-version: {}\nevm-proposals: {}",
+        geas_generator(),
+        target.canonical(),
+        hull::evm::EVM_PROPOSALS_TOML_SHA256,
+    )
 }
 
 fn geas_generator() -> String {

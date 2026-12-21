@@ -1029,6 +1029,7 @@ fn builtin_funs<'db>(span: Span<'db>) -> BTreeMap<String, FunSig<'db>> {
         "mstore8",
         "sstore",
         "tstore",
+        "vouch",
         "return",
         "revert",
         "pop",
@@ -1099,7 +1100,9 @@ fn asm_builtin_sig<'db>(span: Span<'db>, name: &str) -> Option<FunSig<'db>> {
         | "gaslimit" | "chainid" | "selfbalance" | "basefee" | "blobbasefee" | "msize" | "gas" => {
             sig(0, word.clone())
         }
-        "mstore" | "mstore8" | "sstore" | "tstore" | "return" | "revert" => sig(2, unit.clone()),
+        "mstore" | "mstore8" | "sstore" | "tstore" | "vouch" | "return" | "revert" => {
+            sig(2, unit.clone())
+        }
         "calldatacopy" | "codecopy" | "returndatacopy" | "mcopy" | "datacopy" | "approve" => {
             sig(3, unit.clone())
         }

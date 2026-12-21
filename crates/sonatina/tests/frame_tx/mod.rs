@@ -4,6 +4,7 @@ const OP_CALLER: u8 = 0x33;
 const OP_MSTORE8: u8 = 0x53;
 const OP_PUSH1: u8 = 0x60;
 const OP_PUSH32: u8 = 0x7f;
+const OP_VOUCH: u8 = 0xa5;
 const OP_SETSELFDELEGATE: u8 = 0xa7;
 const OP_APPROVE: u8 = 0xaa;
 const OP_TXPARAM: u8 = 0xb0;
@@ -102,7 +103,7 @@ fn composed_proposals_reach_the_sonatina_target() {
     ] {
         assert!(target.parse::<EvmTarget>().is_err(), "{target}");
     }
-    let target: EvmTarget = "bogota+7906+12907+12930+12931+12932".parse().unwrap();
+    let target: EvmTarget = "bogota+12930+12931+12932".parse().unwrap();
     let (module, ir) = lower_source_for(
         "pragma solcore;
 contract C {
@@ -117,13 +118,91 @@ contract C {
         target,
     );
     assert!(
-        ir.contains("evm-ethereum-bogota+7906+12907+12930+12931+12932"),
+        ir.contains("evm-ethereum-bogota+12930+12931+12932"),
         "{ir}"
     );
     assert!(
         opcode_offsets(&compile_section_bytes(module, OptLevel::O2, "runtime"))
             .any(|(_, opcode)| opcode == OP_TXPARAM)
     );
+}
+
+#[test]
+fn master_target_supports_variable_claims_and_vouch_and_rejects_txparam_sig_hash() {
+    let hasclaim_src = r#"
+pragma solcore;
+contract C {
+    function main() returns (word) {
+        let result: word;
+        assembly {
+            mstore8(0, 32)
+            result := hasclaim(1, 0, 66)
+        }
+        return result;
+    }
+}
+"#;
+    let master: EvmTarget = "bogota@70b153fe".parse().unwrap();
+    let (module, ir) = lower_source_for(hasclaim_src, master);
+    assert!(ir.contains("target = \"evm-ethereum-bogota@70b153fe\""), "{ir}");
+    assert!(ir.contains("evm_has_claim_mem "), "{ir}");
+    let bytes = compile_section_bytes(module, OptLevel::O2, "runtime");
+    assert!(opcode_offsets(&bytes).any(|(_, opcode)| opcode == OP_HASCLAIM));
+
+    let vouch_src = r#"
+pragma solcore;
+contract C {
+    function main() returns (()) {
+        assembly {
+            vouch(17, 34)
+        }
+    }
+}
+"#;
+    let (module, ir) = lower_source_for(vouch_src, master);
+    assert!(ir.contains("evm_vouch 17.i256 34.i256"), "{ir}");
+    let bytes = compile_section_bytes(module, OptLevel::O0, "runtime");
+    let sequence = &[OP_PUSH1, 34, OP_PUSH1, 17, OP_VOUCH][..];
+    assert!(
+        opcode_offsets(&bytes).any(|(offset, _)| bytes[offset..].starts_with(sequence)),
+        "VOUCH sequence {sequence:02x?} missing from {bytes:02x?}"
+    );
+    for raw in ["bogota", "bogota@c3fefb29", "osaka"] {
+        let err = try_lower_source_target(vouch_src, false, raw.parse::<EvmTarget>().unwrap())
+            .err()
+            .unwrap_or_else(|| panic!("expected vouch rejection on {raw}"));
+        assert!(err.message().contains("`vouch` requires"), "{raw}: {err}");
+    }
+
+    let txparam_sig_hash_src = r#"
+pragma solcore;
+contract C {
+    function main() returns (word) {
+        let result: word;
+        assembly {
+            result := txparam(8)
+        }
+        return result;
+    }
+}
+"#;
+    for raw in [
+        "bogota@70b153fe",
+        "bogota@70b153fe+12932",
+        "bogota@70b153fe+12907",
+        "bogota@c3fefb29",
+    ] {
+        let err = try_lower_source_target(
+            txparam_sig_hash_src,
+            false,
+            raw.parse::<EvmTarget>().unwrap(),
+        )
+        .err()
+        .unwrap_or_else(|| panic!("expected TXPARAM(0x08) rejection on {raw}"));
+        assert!(err.message().contains("TXPARAM(0x08)"), "{raw}: {err}");
+    }
+    let (_, legacy_ir) = lower_source_for(txparam_sig_hash_src, EvmVersion::Bogota);
+    assert!(legacy_ir.contains("evm_tx_param 8.i256"), "{legacy_ir}");
 }
 
 #[test]

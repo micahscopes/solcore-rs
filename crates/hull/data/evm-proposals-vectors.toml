@@ -1,0 +1,400 @@
+# Conformance test vectors for evm-proposals.toml.
+#
+# Run by all 7 repositories (Sonatina, Fe, Core Solidity, classic Solidity,
+# fevm, evmone, hevm) in their existing unit-test harnesses.
+#
+# Fields for accepted vectors:
+#   input            - raw target string passed to the parser
+#   expect           - "accept"
+#   canonical        - canonical output string for metadata and printing
+#   legacy           - true for frozen hegota-devnet-0 / Dec 16 entries
+#   enabled_ids      - sorted integer EIP/PR numbers (ascending numeric order)
+#   runnable_runtime - whether a runtime is expected to run this combo
+#
+# Fields for rejected vectors:
+#   input            - raw target string passed to the parser
+#   expect           - "reject"
+#   reason           - short machine-readable rejection category
+
+[metadata]
+schema_version = 1
+table_file = "evm-proposals.toml"
+
+# ---------------------------------------------------------------------------
+# Accepted: base forks
+# ---------------------------------------------------------------------------
+
+[[vectors]]
+input = "osaka"
+expect = "accept"
+canonical = "osaka"
+legacy = false
+enabled_ids = []
+runnable_runtime = true
+
+[[vectors]]
+input = "amsterdam"
+expect = "accept"
+canonical = "amsterdam"
+legacy = false
+enabled_ids = []
+runnable_runtime = true
+
+# ---------------------------------------------------------------------------
+# Accepted: new master targets (legacy = false)
+# ---------------------------------------------------------------------------
+
+[[vectors]]
+input = "bogota@70b153fe"
+expect = "accept"
+canonical = "bogota@70b153fe"
+legacy = false
+enabled_ids = [7851, 8141, 8151, 8483, 8565]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota@latest"
+expect = "accept"
+canonical = "bogota@70b153fe"
+legacy = false
+enabled_ids = [7851, 8141, 8151, 8483, 8565]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota@70b153fe+12932"
+expect = "accept"
+canonical = "bogota@70b153fe+12932"
+legacy = false
+enabled_ids = [7851, 8141, 8151, 8483, 8565, 12932]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota@70b153fe+12907"
+expect = "accept"
+canonical = "bogota@70b153fe+12907"
+legacy = false
+enabled_ids = [7851, 8141, 8151, 8483, 8565, 12907]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota@c3fefb29"
+expect = "accept"
+canonical = "bogota@c3fefb29"
+legacy = false
+enabled_ids = [7851, 8141, 8151, 8483, 12845]
+runnable_runtime = true
+
+# ---------------------------------------------------------------------------
+# Accepted: legacy frozen targets and aliases (legacy = true)
+# ---------------------------------------------------------------------------
+
+[[vectors]]
+input = "bogota"
+expect = "accept"
+canonical = "bogota"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483]
+runnable_runtime = true
+
+[[vectors]]
+input = "hegota-devnet-0"
+expect = "accept"
+canonical = "bogota"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota+8141"
+expect = "accept"
+canonical = "bogota"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483]
+runnable_runtime = true
+
+[[vectors]]
+input = "hegota-v0.1.0"
+expect = "accept"
+canonical = "hegota-v0.1.0"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota-frames"
+expect = "accept"
+canonical = "bogota-frames"
+legacy = true
+enabled_ids = [8141]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota-7851+8298"
+expect = "accept"
+canonical = "bogota-7851+8298"
+legacy = true
+enabled_ids = [8141, 8151, 8298, 8483]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota+8298-7851"
+expect = "accept"
+canonical = "bogota-7851+8298"
+legacy = true
+enabled_ids = [8141, 8151, 8298, 8483]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota-eip8298"
+expect = "accept"
+canonical = "bogota-7851+8298"
+legacy = true
+enabled_ids = [8141, 8151, 8298, 8483]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota+4758+7906+8250+8253+8272"
+expect = "accept"
+canonical = "bogota+4758+7906+8250+8253+8272"
+legacy = true
+enabled_ids = [4758, 7851, 7906, 8141, 8151, 8250, 8253, 8272, 8483]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota-provisional"
+expect = "accept"
+canonical = "bogota+4758+7906+8250+8253+8272"
+legacy = true
+enabled_ids = [4758, 7851, 7906, 8141, 8151, 8250, 8253, 8272, 8483]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota+12930"
+expect = "accept"
+canonical = "bogota+12930"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12930]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota+12907"
+expect = "accept"
+canonical = "bogota+12907"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12907]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota+12907+12930"
+expect = "accept"
+canonical = "bogota+12907+12930"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12907, 12930]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota+12930+12931+12932"
+expect = "accept"
+canonical = "bogota+12930+12931+12932"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12930, 12931, 12932]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota+12932+12930+12931"
+expect = "accept"
+canonical = "bogota+12930+12931+12932"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12930, 12931, 12932]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota+12845"
+expect = "accept"
+canonical = "bogota+12845"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12845]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota+8250+12845"
+expect = "accept"
+canonical = "bogota+8250+12845"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8250, 8483, 12845]
+runnable_runtime = true
+
+[[vectors]]
+input = "bogota+8250+12930+12931+12932"
+expect = "accept"
+canonical = "bogota+8250+12930+12931+12932"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8250, 8483, 12930, 12931, 12932]
+runnable_runtime = true
+
+# --- Accepted: legacy compiler-only combos (not runnable in fevm CLI) ---
+
+[[vectors]]
+input = "bogota+7906"
+expect = "accept"
+canonical = "bogota+7906"
+legacy = true
+enabled_ids = [7851, 7906, 8141, 8151, 8483]
+runnable_runtime = false
+
+[[vectors]]
+input = "bogota+8250"
+expect = "accept"
+canonical = "bogota+8250"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8250, 8483]
+runnable_runtime = false
+
+[[vectors]]
+input = "bogota-7851"
+expect = "accept"
+canonical = "bogota-7851"
+legacy = true
+enabled_ids = [8141, 8151, 8483]
+runnable_runtime = false
+
+[[vectors]]
+input = "bogota-8151"
+expect = "accept"
+canonical = "bogota-8151"
+legacy = true
+enabled_ids = [7851, 8141, 8483]
+runnable_runtime = false
+
+[[vectors]]
+input = "bogota-8483"
+expect = "accept"
+canonical = "bogota-8483"
+legacy = true
+enabled_ids = [7851, 8141, 8151]
+runnable_runtime = false
+
+[[vectors]]
+input = "bogota+7906+12930"
+expect = "accept"
+canonical = "bogota+7906+12930"
+legacy = true
+enabled_ids = [7851, 7906, 8141, 8151, 8483, 12930]
+runnable_runtime = false
+
+[[vectors]]
+input = "bogota+12907+12845"
+expect = "accept"
+canonical = "bogota+12907+12845"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12845, 12907]
+runnable_runtime = false
+
+# ---------------------------------------------------------------------------
+# Rejected inputs
+# ---------------------------------------------------------------------------
+
+[[vectors]]
+input = "Bogota"
+expect = "reject"
+reason = "case_mismatch"
+
+[[vectors]]
+input = "Osaka"
+expect = "reject"
+reason = "case_mismatch"
+
+[[vectors]]
+input = "Amsterdam"
+expect = "reject"
+reason = "case_mismatch"
+
+[[vectors]]
+input = "bogota+07906"
+expect = "reject"
+reason = "leading_zero"
+
+[[vectors]]
+input = "bogota@70b153fe+12930"
+expect = "reject"
+reason = "merged_pr_on_master"
+
+[[vectors]]
+input = "bogota@70b153fe+12931"
+expect = "reject"
+reason = "merged_pr_on_master"
+
+[[vectors]]
+input = "bogota@70b153fe-7851"
+expect = "reject"
+reason = "not_in_table"
+
+[[vectors]]
+input = "bogota@70b153fe-7851+8298"
+expect = "reject"
+reason = "not_in_table"
+
+[[vectors]]
+input = "bogota@70b153fe+12845"
+expect = "reject"
+reason = "not_in_table"
+
+[[vectors]]
+input = "bogota@70b153fe+12932+12845"
+expect = "reject"
+reason = "not_in_table"
+
+[[vectors]]
+input = "bogota@latest+12932"
+expect = "reject"
+reason = "not_in_table"
+
+[[vectors]]
+input = "bogota-8141+8250"
+expect = "reject"
+reason = "legacy_missing_8141"
+
+[[vectors]]
+input = "bogota-8141+12930"
+expect = "reject"
+reason = "legacy_missing_8141"
+
+[[vectors]]
+input = "bogota+7851+8298"
+expect = "reject"
+reason = "conflicting_opcodes"
+
+[[vectors]]
+input = "bogota+8298"
+expect = "reject"
+reason = "conflicting_opcodes"
+
+[[vectors]]
+input = "bogota+12930+12931"
+expect = "reject"
+reason = "not_in_table"
+
+[[vectors]]
+input = "bogota+12931+12932"
+expect = "reject"
+reason = "not_in_table"
+
+[[vectors]]
+input = "bogota+12930+12845"
+expect = "reject"
+reason = "not_in_table"
+
+[[vectors]]
+input = "osaka+7906"
+expect = "reject"
+reason = "not_in_table"
+
+[[vectors]]
+input = "bogota+unknown"
+expect = "reject"
+reason = "unknown_combo"
+
+[[vectors]]
+input = "bogota@deadbeef"
+expect = "reject"
+reason = "unknown_combo"

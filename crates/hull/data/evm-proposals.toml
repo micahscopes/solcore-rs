@@ -1,0 +1,856 @@
+# Shared explicit named proposal combinations table for frame transactions.
+#
+# Repositories vendoring this file byte-identically (7 total):
+#   Sonatina, Fe, Core Solidity, classic Solidity, fevm, evmone, hevm.
+#
+# Model:
+#   Every accepted target string is either a canonical combo name or an
+#   explicit alias listed in [[combos]] below. There is no +N/-N algebra and
+#   no cross-repo dependency solver for new targets. Legacy hegota-devnet-0
+#   and December 16 strings are frozen as exact entries (with explicit order
+#   aliases where documented) so existing workflows continue to work unchanged.
+#
+# Canonicalization rules:
+#   1. Lower case only. Capitalized spellings (e.g. "Bogota") are rejected.
+#   2. Canonical decimal numbers only; leading zeros (e.g. "+07906") are rejected.
+#   3. Aliases (e.g. "bogota@latest") resolve to their entry's canonical name
+#      in emitted metadata and printed output.
+#   4. Comparisons between recorded targets compare the resolved combo id or
+#      resolved revision set, never raw input text.
+#   5. Unknown strings, including ad-hoc suffixes on aliases or new bases,
+#      are rejected with a category reason.
+#   6. Every combo's enabled revisions must have disjoint opcode claims.
+#
+# Post-target upstream activity observed during verification (2026-12-21):
+#   This table remains pinned to master 70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12.
+#   Two later commits landed on ethereum/EIPs master after this pin and are
+#   not included in bogota@70b153fe:
+#   - 1b3cfa3cafe50951fe03165a60aafb87542a345a (#12827, 2026-12-21T05:41:10Z):
+#     halt APPROVE in a static context outside VERIFY frames.
+#   - 4f04861db98989304507e1bce87ae11e0de4f33f (#12932, 2026-12-21T05:42:28Z):
+#     PR #12932 was updated from 4cebdca7 to head
+#     e6e984ca3926708bb2b6455ae89b61fa5dc39a3f and merged into master.
+#   Also, Sonatina source comments cite historical EIP-8141 commit
+#   d44d2fd4d748a6b5620529e377349d865e9fc7f0 (2026-12-07), which is not used
+#   as a combo pin here.
+
+[metadata]
+schema_version = 1
+model = "explicit-named-combos"
+canonical_case = "lowercase"
+comparison_rule = "resolved-combo-id-or-revision-set"
+unknown_string_policy = "reject"
+leading_zero_policy = "reject"
+enabled_ids_order = "numeric-ascending"
+legacy_algebra_policy = "frozen-exact-entries-and-aliases-only"
+new_target_algebra_policy = "forbidden"
+target_master_commit = "70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+target_master_date = "2026-12-21T04:40:11Z"
+sha256_verification = "Each vendoring repository checks the SHA-256 digest of this exact file against its pinned constant."
+
+# ---------------------------------------------------------------------------
+# Revisions
+# Every commit SHA below is a verified full 40-character SHA from ethereum/EIPs
+# via the GitHub API on 2026-12-21.
+# ---------------------------------------------------------------------------
+
+# --- Master snapshot: 70b153fe (2026-12-21T04:40:11Z) ---
+
+[[revisions]]
+id = "eip-8141@70b153fe"
+number = 8141
+kind = "eip"
+source = "ethereum/EIPs@70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+commit = "70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+file_last_commit = "70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+requires = [1559, 2718, 2780, 3529, 3607, 4844, 7594, 7702, 7708, 7778, 7825, 7851, 7976, 8037, 8565]
+opcodes = [
+  { byte = "0xaa", name = "APPROVE" },
+  { byte = "0xb0", name = "TXPARAM" },
+  { byte = "0xb1", name = "FRAMEDATALOAD" },
+  { byte = "0xb2", name = "FRAMEDATACOPY" },
+  { byte = "0xb3", name = "FRAMEPARAM" },
+  { byte = "0xb4", name = "HASCLAIM" }
+]
+notes = "Includes merged PR #12931 (17e50434e1fa956e166e6904da52d7d704b8ed87, carrying folded #12930), SHAKE256 40-byte signing hash, TXPARAM(0x08) removed, HASCLAIM(verifier, offset, length), ELIDED_FLAG 0x40, tx_hash = sig_hash, SELFDESTRUCT revert in frame tx, FRAME_TX_INTRINSIC_COST 9000, keyed accounts (7b9b4acd), and vouch operation requiring EIP-8565. Two protocol verifiers: secp256k1 (0x81a1) and leanSPHINCS (0x81a3, 36-byte key, 5646-byte sig, 21200 gas)."
+
+[[revisions]]
+id = "eip-7851@70b153fe"
+number = 7851
+kind = "eip"
+source = "ethereum/EIPs@70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+commit = "70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+file_last_commit = "70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+requires = [7702, 8038]
+opcodes = [
+  { byte = "0xa7", name = "SETSELFDELEGATE" }
+]
+notes = "SETSELFDELEGATE allowed in initcode (870c91f2), ERC-7562 deployment frame mempool exception (d108f5a9), vouching note updated to reference EIP-8565 (70b153fe). Conflicts on opcode 0xa7 with EIP-8298."
+
+[[revisions]]
+id = "eip-8151@70b153fe"
+number = 8151
+kind = "eip"
+source = "ethereum/EIPs@70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+commit = "70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+file_last_commit = "70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+requires = [3607, 7702, 8038]
+opcodes = []
+notes = "ecRecover base gas lowered to 2800 (aa898f9d). Transient-storage vouching removed and moved to EIP-8565 (70b153fe); EIP-1153 removed from requires."
+
+[[revisions]]
+id = "eip-8483@70b153fe"
+number = 8483
+kind = "eip"
+source = "ethereum/EIPs@70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+commit = "70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+file_last_commit = "113fd3392a07ea82caefceed53ace32b2ae64f8f"
+requires = [7002, 7251, 7685, 7732, 7928, 7997]
+opcodes = []
+notes = "80-byte validator pq_data, consolidation requests, constant 0.0005 ETH fee, standalone leanXMSS verifier predeploy (0x0435CdB9...), and BAL_SYSTEM_ITEMS = 12000 (113fd339)."
+
+[[revisions]]
+id = "eip-8565@70b153fe"
+number = 8565
+kind = "eip"
+source = "ethereum/EIPs@70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+commit = "70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+file_last_commit = "70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12"
+requires = [1153, 8151]
+opcodes = [
+  { byte = "0xa5", name = "VOUCH", status = "tentative" }
+]
+notes = "Introduced in b178fd67360d5bb959d84e14b53813dd93d3db71 (#12965) and updated in 70b153fe. Opcode 0xa5 is explicitly marked tentative in the EIP text and may change to avoid a collision. Gas cost 100; pops key then value; halts in static calls."
+
+# --- PR #12845 snapshot base: c3fefb29 (2026-12-20T12:15:47Z) ---
+
+[[revisions]]
+id = "eip-8141@c3fefb29"
+number = 8141
+kind = "eip"
+source = "etan-status/EIPs:dev/etan/8141-treehash@c3fefb29439e41d6c278ed60683b688477a14c8b"
+commit = "c3fefb29439e41d6c278ed60683b688477a14c8b"
+file_last_commit = "c3fefb29439e41d6c278ed60683b688477a14c8b"
+requires = [1559, 2718, 2780, 3529, 3607, 4844, 6493, 7495, 7594, 7702, 7708, 7778, 7825, 7851, 7916, 7976, 8016, 8037, 8526]
+opcodes = [
+  { byte = "0xaa", name = "APPROVE" },
+  { byte = "0xb0", name = "TXPARAM" },
+  { byte = "0xb1", name = "FRAMEDATALOAD" },
+  { byte = "0xb2", name = "FRAMEDATACOPY" },
+  { byte = "0xb3", name = "FRAMEPARAM" },
+  { byte = "0xb4", name = "HASCLAIM" }
+]
+notes = "Snapshot 2 commits behind 70b153fe (merge-base c1f411a6865502735085d31db56703b33103ff21). Does NOT include keyed accounts (7b9b4acd) or EIP-8565 separation (70b153fe); requires list omits 8565. Removes ELIDED_FLAG and null targets; keeps RLP on wire with SHAKE256/320 SSZ tree hashes for tx and receipt tries."
+
+[[revisions]]
+id = "eip-7851@c3fefb29"
+number = 7851
+kind = "eip"
+source = "etan-status/EIPs:dev/etan/8141-treehash@c3fefb29439e41d6c278ed60683b688477a14c8b"
+commit = "c3fefb29439e41d6c278ed60683b688477a14c8b"
+requires = [7702, 8038]
+opcodes = [
+  { byte = "0xa7", name = "SETSELFDELEGATE" }
+]
+notes = "EIP-7851 as present in the PR #12845 tree at c3fefb29 (prior to 70b153fe vouching note update)."
+
+[[revisions]]
+id = "eip-8151@c3fefb29"
+number = 8151
+kind = "eip"
+source = "etan-status/EIPs:dev/etan/8141-treehash@c3fefb29439e41d6c278ed60683b688477a14c8b"
+commit = "c3fefb29439e41d6c278ed60683b688477a14c8b"
+requires = [1153, 3607, 7702, 8038]
+opcodes = []
+notes = "EIP-8151 as present in the PR #12845 tree at c3fefb29. Still requires 1153 and retains transient-storage Vouched Signatures (prior to 70b153fe). Although EIPS/eip-8565.md exists in the tree (from b178fd67), EIP-8141 and EIP-8151 at c3fefb29 do not reference it."
+
+[[revisions]]
+id = "eip-8483@c3fefb29"
+number = 8483
+kind = "eip"
+source = "etan-status/EIPs:dev/etan/8141-treehash@c3fefb29439e41d6c278ed60683b688477a14c8b"
+commit = "c3fefb29439e41d6c278ed60683b688477a14c8b"
+file_last_commit = "113fd3392a07ea82caefceed53ace32b2ae64f8f"
+requires = [7002, 7251, 7685, 7732, 7928, 7997]
+opcodes = []
+notes = "Identical file state to 70b153fe (last touched by 113fd339)."
+
+[[revisions]]
+id = "pr-12845@c3fefb29"
+number = 12845
+kind = "pr"
+source = "etan-status/EIPs:dev/etan/8141-treehash@c3fefb29439e41d6c278ed60683b688477a14c8b"
+commit = "c3fefb29439e41d6c278ed60683b688477a14c8b"
+merge_base = "c1f411a6865502735085d31db56703b33103ff21"
+status = "open"
+requires = []
+opcodes = []
+notes = "PR #12845 'Use SSZ tree hashes'. Touches EIP-8141, 8209, 8250, 8272, 8288, 8298, 8369, 8425, 8496. Conflicts with 70b153fe on null targets and keyed accounts, so exposed only as its own base bogota@c3fefb29."
+
+# --- Open/pinned PR revisions applied over master 70b153fe ---
+
+[[revisions]]
+id = "pr-12932@4cebdca7"
+number = 12932
+kind = "pr"
+source = "soispoke/EIPs:frame-leansphincs-40@4cebdca7c381465dfe83f761be46786e8c63489c"
+commit = "4cebdca7c381465dfe83f761be46786e8c63489c"
+merge_base = "2c4c78068000180f87fcad32d7f9b79b5a797669"
+status = "pinned_superseded_upstream"
+requires = []
+opcodes = []
+notes = "Pinned commit of PR #12932 'Verify 40-byte leanSPHINCS messages without padding' (40-byte key, 40-byte msg, 6772-byte sig, 23500 gas, lean-sphincs 27c690a4). Merges cleanly as text onto 70b153fe; bundled mixed-signatures.json predates c1f411a6. Upstream later pushed e6e984ca and merged PR #12932 as 4f04861db98989304507e1bce87ae11e0de4f33f after the 70b153fe pin."
+
+[[revisions]]
+id = "pr-12907@81110233"
+number = 12907
+kind = "pr"
+source = "chfast/EIPs:eip8141-approve-verify-only@81110233236bafa5768d27bcaadb16220c03dba1"
+commit = "81110233236bafa5768d27bcaadb16220c03dba1"
+merge_base = "bdec619add117cc7d79d21a0d6551216016b4104"
+status = "open"
+requires = []
+opcodes = []
+notes = "PR #12907 'approve only in VERIFY frames'. Approval scope flags valid only on VERIFY frames; reverted frames no longer discard payer/sender_approved context. Merges cleanly as text onto 70b153fe. Also used at the same SHA in legacy bogota+12907 and bogota+12907+12930."
+
+# --- Legacy hegota-devnet-0 and December 16 revisions ---
+
+[[revisions]]
+id = "eip-8141@4ac9c0fd"
+number = 8141
+kind = "eip"
+source = "ethereum/EIPs@4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
+commit = "4ac9c0fd0002975c199cfdecc49f9c025d036bd6"
+requires = [1559, 2718, 2780, 3529, 3607, 4844, 7594, 7702, 7708, 7778, 7825, 7851, 7976, 8037]
+opcodes = [
+  { byte = "0xaa", name = "APPROVE" },
+  { byte = "0xb0", name = "TXPARAM" },
+  { byte = "0xb1", name = "FRAMEDATALOAD" },
+  { byte = "0xb2", name = "FRAMEDATACOPY" },
+  { byte = "0xb3", name = "FRAMEPARAM" },
+  { byte = "0xb4", name = "HASCLAIM" }
+]
+notes = "hegota-devnet-0 pin (fevm Eip8141At4ac9c0fd). Includes P-256 verifier (0x81a2) and leanSPHINCS 7740-byte sig at 13200 gas. Fixed 32/32 claims and TXPARAM(0x08) present."
+
+[[revisions]]
+id = "eip-8141@2a8d5a46"
+number = 8141
+kind = "eip"
+source = "ethereum/EIPs@2a8d5a46622e01fe04eb602965c33fdd1cc6d57f"
+commit = "2a8d5a46622e01fe04eb602965c33fdd1cc6d57f"
+requires = [1559, 2718, 2780, 3529, 3607, 4844, 7594, 7702, 7708, 7778, 7825, 7851, 7976, 8037]
+opcodes = [
+  { byte = "0xaa", name = "APPROVE" },
+  { byte = "0xb0", name = "TXPARAM" },
+  { byte = "0xb1", name = "FRAMEDATALOAD" },
+  { byte = "0xb2", name = "FRAMEDATACOPY" },
+  { byte = "0xb3", name = "FRAMEPARAM" },
+  { byte = "0xb4", name = "HASCLAIM" }
+]
+notes = "Modern/December 16 pin (fevm Eip8141At2a8d5a46). Drops P-256 verifier (0x81a2); leanSPHINCS updated to 5646-byte sig at 21200 gas with hashed pk in fixed claim. Fixed claims and TXPARAM(0x08) still present."
+
+[[revisions]]
+id = "eip-7851@3e077bf4"
+number = 7851
+kind = "eip"
+source = "ethereum/EIPs@3e077bf4a72708a04cf0afeb98eabf66eeabe190"
+commit = "3e077bf4a72708a04cf0afeb98eabf66eeabe190"
+requires = [7702, 8038]
+opcodes = [
+  { byte = "0xa7", name = "SETSELFDELEGATE" }
+]
+notes = "hegota-devnet-0 pin (fevm Eip7851At3e077bf4). Prior to initcode allowance (870c91f2) and Dec 16 stealth wallet note (7620737a0a26514306408f51e55d6f00160a5d4a). Conflicts on opcode 0xa7 with EIP-8298."
+
+[[revisions]]
+id = "eip-8151@78597b80"
+number = 8151
+kind = "eip"
+source = "ethereum/EIPs@78597b809ff30dec636687e60885710b3d227972"
+commit = "78597b809ff30dec636687e60885710b3d227972"
+requires = [1153, 3607, 7702, 8038]
+opcodes = []
+notes = "hegota-devnet-0 pin (fevm Eip8151At78597b80). ecRecover base gas 3000 (cold 6100, warm 3200) and transient-storage vouching. Dec 16 drift table recorded aa898f9d7fb96663cb153d90f97319749a0bffa0 (base gas 2800), which is not active in legacy fevm pins."
+
+[[revisions]]
+id = "eip-8483@05c188b0"
+number = 8483
+kind = "eip"
+source = "ethereum/EIPs@05c188b0d3a1181b7c2d24331ce8cf2db4089c1a"
+commit = "05c188b0d3a1181b7c2d24331ce8cf2db4089c1a"
+requires = [7002, 7251, 7685, 7732]
+opcodes = []
+notes = "hegota-devnet-0 pin (fevm Eip8483At05c188b0). Validator address 0x0000A087..., builder address 0x00001d22..., inline leanXMSS verifier. Dec 16 drift table recorded b65a019600003b4dd7e8a4b39bc7961f7edecd95."
+
+[[revisions]]
+id = "eip-8298@43032fdb"
+number = 8298
+kind = "eip"
+source = "ethereum/EIPs@43032fdb1a08b3b2dadafeb96402a3ff0b879d39"
+commit = "43032fdb1a08b3b2dadafeb96402a3ff0b879d39"
+requires = [3607, 6780, 7702, 7928, 8037, 8038]
+opcodes = [
+  { byte = "0xa7", name = "SETCODEFROM" }
+]
+notes = "fevm Eip8298At43032fdb. Byte-identical between Dec 16 pin and 70b153fe. Conflicts on opcode 0xa7 with EIP-7851."
+
+[[revisions]]
+id = "eip-7906@7188434f"
+number = 7906
+kind = "eip"
+source = "ethereum/EIPs@7188434ff8a816c192663fb8b150ae344ad52fa3"
+commit = "7188434ff8a816c192663fb8b150ae344ad52fa3"
+requires = [2929, 8141]
+opcodes = [
+  { byte = "0xb6", name = "TXTRACE" },
+  { byte = "0xb7", name = "EVENTDATACOPY" }
+]
+notes = "fevm Eip7906At7188434f. ASSERT frame mode 4. Byte-identical between Dec 16 pin and 70b153fe."
+
+[[revisions]]
+id = "eip-8250@247fb3ff"
+number = 8250
+kind = "eip"
+source = "ethereum/EIPs@247fb3ff622b0f7b652bdfcb8d58d20170b51e89"
+commit = "247fb3ff622b0f7b652bdfcb8d58d20170b51e89"
+requires = [7928, 7976, 8037, 8038, 8141]
+opcodes = []
+notes = "fevm Eip8250At247fb3ff. Keyed nonces, pre-7188434f payload wording and TXPARAM 0x0D..0x10 (master later renumbered to 0x0C..0x0F)."
+
+[[revisions]]
+id = "eip-4758@3dd83967"
+number = 4758
+kind = "eip"
+source = "ethereum/EIPs@3dd83967d8cda1310c450fd65c48c119ab2da323"
+commit = "3dd83967d8cda1310c450fd65c48c119ab2da323"
+requires = []
+opcodes = [
+  { byte = "0xff", name = "SENDALL" }
+]
+notes = "fevm Eip4758At3dd83967. Redefines SELFDESTRUCT (0xff) as SENDALL. Used only in BogotaProvisional."
+
+[[revisions]]
+id = "eip-8253@0cc66cb8"
+number = 8253
+kind = "eip"
+source = "ethereum/EIPs@0cc66cb8a489925c5a56ff2df112cbcd1293c148"
+commit = "0cc66cb8a489925c5a56ff2df112cbcd1293c148"
+requires = [161, 684]
+opcodes = []
+notes = "fevm Eip8253At0cc66cb8. Upgrade zero-nonce storage accounts to nonce 1. Used only in BogotaProvisional."
+
+[[revisions]]
+id = "eip-8272@5e32ce9a"
+number = 8272
+kind = "eip"
+source = "ethereum/EIPs@5e32ce9abb16d8a8d1a55b65fc2aa55b606b882c"
+commit = "5e32ce9abb16d8a8d1a55b65fc2aa55b606b882c"
+requires = [7843, 8141]
+opcodes = []
+notes = "fevm Eip8272At5e32ce9a. Recent root contract and verifier convention. Used only in BogotaProvisional."
+
+[[revisions]]
+id = "pr-12930@f052d78b"
+number = 12930
+kind = "pr"
+source = "soispoke/EIPs:bounded-claim-fields@f052d78b3e4ac2a1c7dda044500b3e1630585219"
+commit = "f052d78b3e4ac2a1c7dda044500b3e1630585219"
+merge_base = "43e55e93efa6f3be2a1bc7a95f35ecf3306c4391"
+github_base = "58c3b0f1afb53761ca4685f53217fa80a6b6745b"
+status = "closed_folded"
+merged_into = "pr-12931@3930777c"
+requires = []
+opcodes = []
+notes = "Closed unmerged; content folded into PR #12931 and merged into EIP-8141 at 17e50434e1fa956e166e6904da52d7d704b8ed87. Variable-length claims and memory-form HASCLAIM(verifier, offset, length). Rejected on bogota@70b153fe."
+
+[[revisions]]
+id = "pr-12931@3930777c"
+number = 12931
+kind = "pr"
+source = "soispoke/EIPs:frame-wide-sighash@3930777c446a076a55a6c792e18e6db9c5dfd8a6"
+commit = "3930777c446a076a55a6c792e18e6db9c5dfd8a6"
+merge_base = "43e55e93efa6f3be2a1bc7a95f35ecf3306c4391"
+github_base = "58c3b0f1afb53761ca4685f53217fa80a6b6745b"
+status = "merged"
+merged_into = "eip-8141@17e50434e1fa956e166e6904da52d7d704b8ed87"
+requires = []
+opcodes = []
+notes = "Merged into EIP-8141 on 2026-12-17 as 17e50434e1fa956e166e6904da52d7d704b8ed87 (carrying folded #12930). Legacy keccak40 40-byte signing hash (later changed to SHAKE256 by c97a3d15). Rejected on bogota@70b153fe."
+
+[[revisions]]
+id = "pr-12932@ee55b436"
+number = 12932
+kind = "pr"
+source = "soispoke/EIPs:frame-leansphincs-40@ee55b43689c992616afdf5c4f83bf369ebd63d88"
+commit = "ee55b43689c992616afdf5c4f83bf369ebd63d88"
+merge_base = "43e55e93efa6f3be2a1bc7a95f35ecf3306c4391"
+status = "superseded_by_4cebdca7"
+requires = []
+opcodes = []
+notes = "December 16 pin of PR #12932 (fevm Pr12932AtEe55b436). Stacked on #12930 and #12931; Example 5 uses removed TXPARAM(0x08). Master target uses pr-12932@4cebdca7 instead."
+
+[[revisions]]
+id = "pr-12845@03f379c3"
+number = 12845
+kind = "pr"
+source = "etan-status/EIPs:dev/etan/8141-treehash@03f379c364f705432c408e9352f80084d3802e33"
+commit = "03f379c364f705432c408e9352f80084d3802e33"
+merge_base = "aa898f9d7fb96663cb153d90f97319749a0bffa0"
+status = "superseded_by_c3fefb29"
+requires = []
+opcodes = []
+notes = "December 16 pin of PR #12845 (fevm Pr12845At03f379c3). SSZ on the wire with SHA-256 tree hashes. Later rewritten to RLP on the wire with SHAKE256/320 SSZ hashes in bogota@c3fefb29."
+
+# ---------------------------------------------------------------------------
+# Explicit named combinations
+# ---------------------------------------------------------------------------
+
+# --- Base forks (no frame transaction proposals) ---
+
+[[combos]]
+canonical = "osaka"
+aliases = []
+group = "base"
+legacy = false
+enabled_ids = []
+revisions = []
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "Osaka"
+notes = "Base Osaka fork with no frame transaction proposals."
+
+[[combos]]
+canonical = "amsterdam"
+aliases = []
+group = "base"
+legacy = false
+enabled_ids = []
+revisions = []
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "Amsterdam"
+notes = "Base Amsterdam (Glamsterdam execution layer, EIP-7773) fork with no frame transaction proposals."
+
+# --- New master targets (legacy = false) ---
+
+[[combos]]
+canonical = "bogota@70b153fe"
+aliases = ["bogota@latest"]
+group = "master"
+legacy = false
+enabled_ids = [7851, 8141, 8151, 8483, 8565]
+revisions = [
+  "eip-7851@70b153fe",
+  "eip-8141@70b153fe",
+  "eip-8151@70b153fe",
+  "eip-8483@70b153fe",
+  "eip-8565@70b153fe"
+]
+runnable_runtime = true
+runnable_fevm_cli = false
+notes = "EIPs master snapshot at 70b153fe0fa9a472de8debaaa8e1b0cf83fc1c12. Alias bogota@latest canonicalizes to bogota@70b153fe in metadata and printed output. Includes EIP-8565 (tentative opcode 0xa5 VOUCH) required by EIP-8141 at this commit."
+
+[[combos]]
+canonical = "bogota@70b153fe+12932"
+aliases = []
+group = "master"
+legacy = false
+enabled_ids = [7851, 8141, 8151, 8483, 8565, 12932]
+revisions = [
+  "eip-7851@70b153fe",
+  "eip-8141@70b153fe",
+  "eip-8151@70b153fe",
+  "eip-8483@70b153fe",
+  "eip-8565@70b153fe",
+  "pr-12932@4cebdca7"
+]
+runnable_runtime = true
+runnable_fevm_cli = false
+notes = "Master 70b153fe plus pinned PR #12932 at 4cebdca7 (40-byte leanSPHINCS messages, 6772-byte signature, 23500 gas)."
+
+[[combos]]
+canonical = "bogota@70b153fe+12907"
+aliases = []
+group = "master"
+legacy = false
+enabled_ids = [7851, 8141, 8151, 8483, 8565, 12907]
+revisions = [
+  "eip-7851@70b153fe",
+  "eip-8141@70b153fe",
+  "eip-8151@70b153fe",
+  "eip-8483@70b153fe",
+  "eip-8565@70b153fe",
+  "pr-12907@81110233"
+]
+runnable_runtime = true
+runnable_fevm_cli = false
+notes = "Master 70b153fe plus PR #12907 at 81110233 (approval scope flags restricted to VERIFY frames)."
+
+[[combos]]
+canonical = "bogota@c3fefb29"
+aliases = []
+group = "master"
+legacy = false
+enabled_ids = [7851, 8141, 8151, 8483, 12845]
+revisions = [
+  "eip-7851@c3fefb29",
+  "eip-8141@c3fefb29",
+  "eip-8151@c3fefb29",
+  "eip-8483@c3fefb29",
+  "pr-12845@c3fefb29"
+]
+runnable_runtime = true
+runnable_fevm_cli = false
+notes = "PR #12845 as its own complete snapshot base (2 commits behind 70b153fe). Does NOT include keyed accounts (7b9b4acd) or EIP-8565 separation (70b153fe); EIP-8151 retains transient-storage vouching."
+
+# --- Legacy frozen targets: fevm BUILT_PINS (10 pins, runnable_fevm_cli = true) ---
+
+[[combos]]
+canonical = "bogota"
+aliases = ["hegota-devnet-0", "bogota+8141"]
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@4ac9c0fd",
+  "eip-8151@78597b80",
+  "eip-8483@05c188b0"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "HegotaDevnet0"
+notes = "Frozen hegota-devnet-0 target. Plain bogota is canonical. Alias bogota+8141 preserves Sonatina's historical canonical spelling of devnet-0."
+
+[[combos]]
+canonical = "bogota-7851+8298"
+aliases = ["bogota+8298-7851", "bogota-eip8298"]
+group = "legacy"
+legacy = true
+enabled_ids = [8141, 8151, 8298, 8483]
+revisions = [
+  "eip-8141@4ac9c0fd",
+  "eip-8151@78597b80",
+  "eip-8298@43032fdb",
+  "eip-8483@05c188b0"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "BogotaEip8298"
+notes = "Frozen legacy SETCODEFROM combination (0xa7 claimed by EIP-8298 only; EIP-7851 disabled). Note that EIP-8141 lists requires: 7851, so this legacy row is retained strictly for backward compatibility."
+
+[[combos]]
+canonical = "bogota+4758+7906+8250+8253+8272"
+aliases = ["bogota-provisional", "bogota+8253+8272+7906+4758+8250"]
+group = "legacy"
+legacy = true
+enabled_ids = [4758, 7851, 7906, 8141, 8151, 8250, 8253, 8272, 8483]
+revisions = [
+  "eip-4758@3dd83967",
+  "eip-7851@3e077bf4",
+  "eip-7906@7188434f",
+  "eip-8141@4ac9c0fd",
+  "eip-8151@78597b80",
+  "eip-8250@247fb3ff",
+  "eip-8253@0cc66cb8",
+  "eip-8272@5e32ce9a",
+  "eip-8483@05c188b0"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "BogotaProvisional"
+notes = "Frozen hegota-devnet-0 plus provisional proposals pinned in fevm BogotaProvisional."
+
+[[combos]]
+canonical = "bogota+12930"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12930]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@2a8d5a46",
+  "eip-8151@78597b80",
+  "eip-8483@05c188b0",
+  "pr-12930@f052d78b"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "Pr12930"
+hidden_base_shift = "eip-8141@4ac9c0fd -> eip-8141@2a8d5a46"
+notes = "Frozen legacy PR #12930 pin. Explicitly records fevm's hidden base shift of EIP-8141 from 4ac9c0fd to 2a8d5a46 (drops P-256 verifier; leanSPHINCS 5646 bytes / 21200 gas)."
+
+[[combos]]
+canonical = "bogota+12907"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12907]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@4ac9c0fd",
+  "eip-8151@78597b80",
+  "eip-8483@05c188b0",
+  "pr-12907@81110233"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "Pr12907"
+notes = "Frozen legacy PR #12907 pin over HegotaBase (EIP-8141 stays at 4ac9c0fd, unlike bogota+12907+12930)."
+
+[[combos]]
+canonical = "bogota+12907+12930"
+aliases = ["bogota+12930+12907"]
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12907, 12930]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@2a8d5a46",
+  "eip-8151@78597b80",
+  "eip-8483@05c188b0",
+  "pr-12907@81110233",
+  "pr-12930@f052d78b"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "Pr12907And12930"
+hidden_base_shift = "eip-8141@4ac9c0fd -> eip-8141@2a8d5a46"
+notes = "Frozen legacy PR #12907 + PR #12930 pin. Explicitly records fevm's hidden base shift of EIP-8141 from 4ac9c0fd (in bogota+12907) to 2a8d5a46 (ModernFrameBase)."
+
+[[combos]]
+canonical = "bogota+12930+12931+12932"
+aliases = [
+  "bogota+12932+12930+12931",
+  "bogota+12930+12932+12931",
+  "bogota+12931+12932+12930"
+]
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12930, 12931, 12932]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@2a8d5a46",
+  "eip-8151@78597b80",
+  "eip-8483@05c188b0",
+  "pr-12930@f052d78b",
+  "pr-12931@3930777c",
+  "pr-12932@ee55b436"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "Pq40"
+hidden_base_shift = "eip-8141@4ac9c0fd -> eip-8141@2a8d5a46"
+notes = "Frozen December 16 40-byte PQ stack (keccak40 signing hash, TXPARAM(0x08) present). Distinct from bogota@70b153fe+12932."
+
+[[combos]]
+canonical = "bogota+12845"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12845]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@2a8d5a46",
+  "eip-8151@78597b80",
+  "eip-8483@05c188b0",
+  "pr-12845@03f379c3"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "Pr12845"
+hidden_base_shift = "eip-8141@4ac9c0fd -> eip-8141@2a8d5a46"
+notes = "Frozen December 16 SSZ PR #12845 pin (SSZ on wire, SHA-256 tree hashes). Distinct from bogota@c3fefb29."
+
+[[combos]]
+canonical = "bogota+8250+12845"
+aliases = ["bogota+12845+8250"]
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8250, 8483, 12845]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@2a8d5a46",
+  "eip-8151@78597b80",
+  "eip-8250@247fb3ff",
+  "eip-8483@05c188b0",
+  "pr-12845@03f379c3"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "Pr12845Keyed"
+hidden_base_shift = "eip-8141@4ac9c0fd -> eip-8141@2a8d5a46"
+notes = "Frozen December 16 SSZ PR #12845 plus keyed nonces (EIP-8250)."
+
+[[combos]]
+canonical = "bogota+8250+12930+12931+12932"
+aliases = ["bogota+12930+12931+12932+8250"]
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8250, 8483, 12930, 12931, 12932]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@2a8d5a46",
+  "eip-8151@78597b80",
+  "eip-8250@247fb3ff",
+  "eip-8483@05c188b0",
+  "pr-12930@f052d78b",
+  "pr-12931@3930777c",
+  "pr-12932@ee55b436"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "Pq40Keyed"
+hidden_base_shift = "eip-8141@4ac9c0fd -> eip-8141@2a8d5a46"
+notes = "Frozen December 16 40-byte PQ stack plus keyed nonces (EIP-8250)."
+
+# --- Legacy frozen targets: fevm alias-only pins (not in BUILT_PINS) ---
+
+[[combos]]
+canonical = "hegota-v0.1.0"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@2a8d5a46",
+  "eip-8151@78597b80",
+  "eip-8483@05c188b0"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "HegotaV010"
+notes = "fevm alias-only pin matching tests-hegota-devnet@v0.1.0. Same EIP numbers as bogota (devnet-0) but uses ModernFrameBase with eip-8141@2a8d5a46."
+
+[[combos]]
+canonical = "bogota-frames"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [8141]
+revisions = [
+  "eip-8141@2a8d5a46"
+]
+runnable_runtime = true
+runnable_fevm_cli = true
+fevm_fork = "BogotaFrames"
+notes = "fevm alias-only pin with EIP-8141 at 2a8d5a46 alone (no 7851, 8151, or 8483)."
+
+# --- Legacy compiler-only combos (not built pins in fevm CLI) ---
+
+[[combos]]
+canonical = "bogota+7906"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 7906, 8141, 8151, 8483]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-7906@7188434f",
+  "eip-8141@4ac9c0fd",
+  "eip-8151@78597b80",
+  "eip-8483@05c188b0"
+]
+runnable_runtime = false
+runnable_fevm_cli = false
+notes = "Accepted by legacy compilers; rejected by fevm CLI as not a built pin."
+
+[[combos]]
+canonical = "bogota+8250"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8250, 8483]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@4ac9c0fd",
+  "eip-8151@78597b80",
+  "eip-8250@247fb3ff",
+  "eip-8483@05c188b0"
+]
+runnable_runtime = false
+runnable_fevm_cli = false
+notes = "Accepted by legacy compilers; rejected by fevm CLI as not a built pin."
+
+[[combos]]
+canonical = "bogota-7851"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [8141, 8151, 8483]
+revisions = [
+  "eip-8141@4ac9c0fd",
+  "eip-8151@78597b80",
+  "eip-8483@05c188b0"
+]
+runnable_runtime = false
+runnable_fevm_cli = false
+notes = "Accepted by legacy compilers; rejected by fevm CLI as not a built pin. Note that EIP-8141 lists requires: 7851."
+
+[[combos]]
+canonical = "bogota-8151"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8483]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@4ac9c0fd",
+  "eip-8483@05c188b0"
+]
+runnable_runtime = false
+runnable_fevm_cli = false
+notes = "Accepted by legacy compilers; rejected by fevm CLI as not a built pin."
+
+[[combos]]
+canonical = "bogota-8483"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@4ac9c0fd",
+  "eip-8151@78597b80"
+]
+runnable_runtime = false
+runnable_fevm_cli = false
+notes = "Accepted by legacy compilers; rejected by fevm CLI as not a built pin."
+
+[[combos]]
+canonical = "bogota+7906+12930"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 7906, 8141, 8151, 8483, 12930]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-7906@7188434f",
+  "eip-8141@2a8d5a46",
+  "eip-8151@78597b80",
+  "eip-8483@05c188b0",
+  "pr-12930@f052d78b"
+]
+runnable_runtime = false
+runnable_fevm_cli = false
+hidden_base_shift = "eip-8141@4ac9c0fd -> eip-8141@2a8d5a46"
+notes = "Accepted by legacy compilers; rejected by fevm CLI as not a built pin. Assigned eip-8141@2a8d5a46 for consistency with bogota+12930."
+
+[[combos]]
+canonical = "bogota+12907+12845"
+aliases = []
+group = "legacy"
+legacy = true
+enabled_ids = [7851, 8141, 8151, 8483, 12845, 12907]
+revisions = [
+  "eip-7851@3e077bf4",
+  "eip-8141@2a8d5a46",
+  "eip-8151@78597b80",
+  "eip-8483@05c188b0",
+  "pr-12845@03f379c3",
+  "pr-12907@81110233"
+]
+runnable_runtime = false
+runnable_fevm_cli = false
+hidden_base_shift = "eip-8141@4ac9c0fd -> eip-8141@2a8d5a46"
+notes = "Accepted by legacy compilers; rejected by fevm CLI as not a built pin. Assigned eip-8141@2a8d5a46 for consistency with bogota+12845."

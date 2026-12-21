@@ -138,40 +138,67 @@ cargo run -p solcore-driver -- --help
 
 ### Choose an EVM fork and proposals
 
-`--evm-version` selects `osaka` (the default), `amsterdam`, or `bogota`.
-Bogota is the execution-layer fork used by `hegota-devnet-0`. Use `+EIP` and
-`-EIP` suffixes on `bogota` to add or remove proposals, in order. The same
-target value works with `--emit-yul` and `--emit-sonatina`.
+`--evm-version` selects an explicit named entry from the vendored
+[`crates/hull/data/evm-proposals.toml`](crates/hull/data/evm-proposals.toml)
+table (shared byte-identically with `sonatina-triple`, SHA-256
+`07181530b12b275e7620e695d70dbdfb693dd0620186c38cdd00fd17f9111279`). The default
+is `osaka`. Accepted spellings are lowercase canonical names or explicit aliases
+listed in the table; ad-hoc suffix algebra is rejected. The same target value
+works with `--emit-yul`, `--emit-sonatina`, `--emit-geas`, and `--emit-evm`.
+
+Emitted Yul starts with `// evm-version: <canonical>` and
+`// evm-proposals: <sha256>`. Emitted geas includes
+`;; evm-version: <canonical>` and `;; evm-proposals: <sha256>` in its header.
 
 ```sh
-# Select the proposals used by hegota-devnet-0.
+# Select the EIPs master snapshot at 70b153fe (alias: bogota@latest).
+solcore main.sol --emit-yul --evm-version bogota@70b153fe
+
+# Select the frozen hegota-devnet-0 target (aliases: hegota-devnet-0, bogota+8141).
 solcore main.sol --emit-yul --evm-version bogota
 
-# Also enable transaction tracing in ASSERT frames.
+# Also enable transaction tracing in ASSERT frames (legacy target).
 solcore main.sol --emit-yul --evm-version bogota+7906
 
-# Use SETCODEFROM at opcode 0xa7 in place of SETSELFDELEGATE.
+# Use SETCODEFROM at opcode 0xa7 in place of SETSELFDELEGATE (legacy target).
 solcore main.sol --emit-yul --evm-version bogota-7851+8298
 ```
 
-| Proposal | Bogota selection | Solcore instructions |
-| --- | --- | --- |
-| EIP-8141 | Default | APPROVE, TXPARAM, FRAMEDATALOAD, FRAMEDATACOPY, FRAMEPARAM, HASCLAIM |
-| EIP-7851 | Default | SETSELFDELEGATE |
-| EIP-8151 | Default | None |
-| EIP-8483 | Default | None |
-| EIP-7906 | `bogota+7906` | TXTRACE, EVENTDATACOPY |
-| EIP-8250 | `bogota+8250` | None |
-| EIP-8298 | `bogota-7851+8298` | SETCODEFROM |
-| EIPs PR #12930 | `bogota+12930` | Memory-based HASCLAIM |
-| EIPs PR #12907 | `bogota+12907` | APPROVE encoding unchanged |
-| EIPs PRs #12931 and #12932 | `bogota+12930+12931+12932` | TXPARAM selector 0x10 |
-| EIPs PR #12845 | `bogota+12845` | SSZ signing with word claims |
+#### Master targets
 
-Under `bogota+12930`, `hasclaim(verifier, offset, length)` reads the encoded
+| Target | Revisions | Solcore instructions / notes |
+| --- | --- | --- |
+| `bogota@70b153fe` (alias `bogota@latest`) | `eip-7851@70b153fe`, `eip-8141@70b153fe`, `eip-8151@70b153fe`, `eip-8483@70b153fe`, `eip-8565@70b153fe` | `APPROVE`, `TXPARAM` (no `0x08`), `FRAMEDATALOAD`, `FRAMEDATACOPY`, `FRAMEPARAM`, memory-form `HASCLAIM`, `SETSELFDELEGATE`, tentative `VOUCH` (`0xa5`) |
+| `bogota@70b153fe+12932` | Master `70b153fe` + `pr-12932@4cebdca7` | Same instructions; pinned commit of PR #12932 (40-byte leanSPHINCS messages, superseded upstream after `70b153fe`) |
+| `bogota@70b153fe+12907` | Master `70b153fe` + `pr-12907@81110233` | Same instructions; approval scope flags restricted to `VERIFY` frames |
+| `bogota@c3fefb29` | `eip-7851@c3fefb29`, `eip-8141@c3fefb29`, `eip-8151@c3fefb29`, `eip-8483@c3fefb29`, `pr-12845@c3fefb29` | Memory-form `HASCLAIM`, `TXPARAM(0x08)` removed, no EIP-8565 `VOUCH` |
+
+`eip-8141@70b153fe` already includes merged PR #12931
+(`17e50434e1fa956e166e6904da52d7d704b8ed87`, carrying folded PR #12930), the
+SHAKE256 40-byte signing hash, removal of `TXPARAM(0x08)`, and `SELFDESTRUCT`
+reversion in frame transactions. `eip-8483@70b153fe` has file last commit
+`113fd3392a07ea82caefceed53ace32b2ae64f8f`. `VOUCH` (`0xa5`, EIP-8565) is marked
+tentative in the specification and may change opcode byte.
+
+#### Legacy frozen targets
+
+| Target | Revisions | Solcore instructions / notes |
+| --- | --- | --- |
+| `bogota` (aliases `hegota-devnet-0`, `bogota+8141`) | `eip-7851@3e077bf4`, `eip-8141@4ac9c0fd`, `eip-8151@78597b80`, `eip-8483@05c188b0` | Word-based `HASCLAIM`, `TXPARAM(0x08)` present, `SETSELFDELEGATE` |
+| `bogota+7906` | `bogota` + `eip-7906@7188434f` | Adds `TXTRACE`, `EVENTDATACOPY` (compiler-only; not runnable in fevm CLI) |
+| `bogota+8250` | `bogota` + `eip-8250@247fb3ff` | Keyed nonces (compiler-only; not runnable in fevm CLI) |
+| `bogota-7851+8298` (aliases `bogota+8298-7851`, `bogota-eip8298`) | `eip-8141@4ac9c0fd`, `eip-8151@78597b80`, `eip-8298@43032fdb`, `eip-8483@05c188b0` | `SETCODEFROM` at `0xa7` instead of `SETSELFDELEGATE` |
+| `bogota+12930` | `eip-8141@2a8d5a46`, `pr-12930@f052d78b` (+ legacy `7851`/`8151`/`8483`) | Memory-form `HASCLAIM` |
+| `bogota+12907` | `bogota` + `pr-12907@81110233` | `APPROVE` encoding unchanged |
+| `bogota+12907+12930` | `eip-8141@2a8d5a46`, `pr-12907@81110233`, `pr-12930@f052d78b` (+ legacy `7851`/`8151`/`8483`) | Memory-form `HASCLAIM` |
+| `bogota+12930+12931+12932` | `eip-8141@2a8d5a46`, `pr-12930@f052d78b`, `pr-12931@3930777c`, `pr-12932@ee55b436` (+ legacy `7851`/`8151`/`8483`) | December 16 40-byte PQ stack (`TXPARAM(0x08)` still present) |
+| `bogota+12845` | `eip-8141@2a8d5a46`, `pr-12845@03f379c3` (+ legacy `7851`/`8151`/`8483`) | December 16 SSZ pin (`TXPARAM(0x08)` still present) |
+
+Under targets with variable claims (`bogota@70b153fe*`, `bogota@c3fefb29`, and
+legacy `+12930` entries), `hasclaim(verifier, offset, length)` reads the encoded
 resolved claim from memory. Include the key and message length bytes in the slice.
-The 40-byte signing proposals must be enabled together with variable claims.
-The SSZ proposal selects its separate 32-byte signing and word-claim revision.
+On `bogota@70b153fe*` and `bogota@c3fefb29`, constant `txparam(8)`
+(`TXPARAM_SIG_HASH`) is rejected statically; use `HASCLAIM` with a zero `msg`.
 
 ### EVM bytecode
 

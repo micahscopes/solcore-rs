@@ -623,11 +623,11 @@ impl<'db> InferCtx<'db> {
                 ret: word.clone(),
             },
             "calldatacopy" | "codecopy" | "returndatacopy" | "mstore" | "mstore8" | "sstore"
-            | "tstore" | "mcopy" | "datacopy" => YulFunctionSig {
+            | "tstore" | "vouch" | "mcopy" | "datacopy" => YulFunctionSig {
                 params: word_params(3)
                     .into_iter()
                     .take(match name {
-                        "mstore" | "mstore8" | "sstore" | "tstore" => 2,
+                        "mstore" | "mstore8" | "sstore" | "tstore" | "vouch" => 2,
                         _ => 3,
                     })
                     .collect(),

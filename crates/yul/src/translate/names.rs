@@ -56,6 +56,14 @@ impl<'db> Translator<'db> {
                 args.len()
             )));
         }
+        if name.as_str() == "txparam"
+            && let [arg] = args.as_slice()
+            && let Some(selector) = literal_u64(arg)
+        {
+            self.target
+                .check_txparam_selector(selector)
+                .map_err(|error| TranslationError::from_diagnostic(error.at(self.db, span)))?;
+        }
         let mut verbatim_args = Vec::with_capacity(args.len() + 1);
         verbatim_args.push(Expr::Lit(Literal::HexString(format!(
             "{:02x}",
@@ -66,6 +74,18 @@ impl<'db> Translator<'db> {
             format!("verbatim_{inputs}i_{outputs}o"),
             verbatim_args,
         ))
+    }
+}
+
+fn literal_u64(expr: &Expr) -> Option<u64> {
+    let text = match expr {
+        Expr::Lit(Literal::Number(value) | Literal::Hex(value)) => value.as_str(),
+        _ => return None,
+    };
+    if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
+        u64::from_str_radix(hex, 16).ok()
+    } else {
+        text.parse::<u64>().ok()
     }
 }
 

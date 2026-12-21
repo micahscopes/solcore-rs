@@ -37,15 +37,16 @@ edition = "2024"
 rust-version = "1.97.0"
 license = "Apache-2.0"
 
-# This Sonatina revision provides the Bogota target and the draft frame and
-# delegation instructions.
+# This Sonatina revision provides the explicit proposal combo table,
+# unsuffixed Bogota as devnet0, and the draft frame, delegation, and vouch
+# instructions.
 [patch."https://github.com/fe-lang/sonatina"]
-sonatina-codegen = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
-sonatina-ir = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
-sonatina-triple = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
-sonatina-verifier = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
-sonatina-macros = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
-sonatina-parser = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
+sonatina-codegen = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
+sonatina-ir = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
+sonatina-triple = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
+sonatina-verifier = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
+sonatina-macros = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
+sonatina-parser = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
 
 # Native release builds favor compiler throughput. Browser bundles use the
 # separate `wasm-release` profile below so native and wasm builds do not trade
