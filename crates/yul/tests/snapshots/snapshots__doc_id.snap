@@ -1,6 +1,6 @@
 ---
 source: crates/yul/tests/snapshots.rs
-expression: "render_source(\"doc_id\",\nr#\"\nimport * from std;\nimport * from std.dispatch;\n\ncontract IdDoc {\n  function id(x : uint256) public returns (uint256) {\n    return x;\n  }\n}\n\"#,)"
+expression: "render_source(\"doc_id\",\nr#\"\npragma solcore;\nimport * from std;\nimport * from std.dispatch;\n\ncontract IdDoc {\n  function id(x : uint256) public returns (uint256) {\n    return x;\n  }\n}\n\"#,)"
 ---
 object "IdDocDeploy" {
   code {
@@ -194,7 +194,7 @@ object "IdDocDeploy" {
           leave
         }
       }
-      function usr$dispatch_selector_matches_de46e52b9_p5aa840badc1365a6$Method_dcbe49e39LDispatchNameTy_IdDoc_id_d5611abab_NonPayable_da3e44601_uint256_d2edb4603_uint256_d2edb4603_fnLuint256_d2edb4603JRuint256_d2edb4603JJ() -> _v24 {
+      function usr$dispatch_selector_matches_de46e52b9_p7915a476743953d0$Method_dcbe49e39LDispatchNameTy_IdDoc_id_d5611abab_NonPayable_da3e44601_uint256_d2edb4603_uint256_d2edb4603_fnLuint256_d2edb4603JRuint256_d2edb4603JJ() -> _v24 {
         let src$candidate_65
         src$candidate_65 := 2101100744
         let src$selector_66
@@ -225,7 +225,7 @@ object "IdDocDeploy" {
                 {
                   let _v30
                   let _v31
-                  _v31 := usr$dispatch_selector_matches_de46e52b9_p5aa840badc1365a6$Method_dcbe49e39LDispatchNameTy_IdDoc_id_d5611abab_NonPayable_da3e44601_uint256_d2edb4603_uint256_d2edb4603_fnLuint256_d2edb4603JRuint256_d2edb4603JJ()
+                  _v31 := usr$dispatch_selector_matches_de46e52b9_p7915a476743953d0$Method_dcbe49e39LDispatchNameTy_IdDoc_id_d5611abab_NonPayable_da3e44601_uint256_d2edb4603_uint256_d2edb4603_fnLuint256_d2edb4603JRuint256_d2edb4603JJ()
                   _v30 := _v31
                   switch _v30
                     case false {

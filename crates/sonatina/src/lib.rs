@@ -1,9 +1,14 @@
 //! Checked Hull-to-Sonatina lowering for EVM targets (Osaka by default).
 
+mod evm;
 mod lower;
 
 use std::{error::Error, fmt};
 
+pub use evm::{
+    EvmCodegenOptions, EvmCompileError, EvmObject, EvmOptLevel, compile_hull_program_to_evm,
+    compile_module_to_evm,
+};
 use hir::{Db as HirDb, diag::Diagnostic};
 use hull::{Program as HullProgram, evm::EvmTarget};
 use sonatina_ir::{Module, ir_writer::ModuleWriter};

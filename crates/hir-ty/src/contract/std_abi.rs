@@ -77,6 +77,8 @@ pub(crate) enum AbiClass {
     MethodArgsSig,
     SigString,
     TypeString,
+    MethodFields,
+    MethodElement,
     Attribs,
     ElementAttribs,
     Encode,
@@ -90,6 +92,8 @@ impl AbiClass {
             Self::MethodArgsSig => "MethodArgsSig",
             Self::SigString => "SigString",
             Self::TypeString => "ABITypeString",
+            Self::MethodFields => "MethodFields",
+            Self::MethodElement => "MethodElement",
             Self::Attribs => "ABIAttribs",
             Self::ElementAttribs => "ABIElementAttribs",
             Self::Encode => "ABIEncode",
@@ -100,15 +104,27 @@ impl AbiClass {
     fn module(self) -> StdAbiModule {
         match self {
             Self::Generic => StdAbiModule::Generic,
-            Self::MethodArgsSig | Self::SigString | Self::TypeString => StdAbiModule::Dispatch,
+            Self::MethodArgsSig
+            | Self::SigString
+            | Self::TypeString
+            | Self::MethodFields
+            | Self::MethodElement => StdAbiModule::Dispatch,
             Self::Attribs | Self::ElementAttribs | Self::Encode | Self::Decode => StdAbiModule::Std,
         }
+    }
+
+    pub(crate) fn def(self, db: &dyn Db) -> Option<DefId<'_>> {
+        self.module().find_def(db, self.name(), DefKind::Class)
     }
 
     pub(crate) fn evidence_role(self) -> Option<AbiEvidenceRole> {
         match self {
             Self::Generic => None,
-            Self::MethodArgsSig | Self::SigString | Self::TypeString => {
+            Self::MethodArgsSig
+            | Self::SigString
+            | Self::TypeString
+            | Self::MethodFields
+            | Self::MethodElement => {
                 Some(AbiEvidenceRole::Signature)
             }
             Self::Attribs | Self::ElementAttribs | Self::Encode | Self::Decode => {
@@ -122,7 +138,8 @@ impl AbiClass {
     pub(super) fn owns_instance(self, db: &dyn Db, instance: DefId<'_>) -> bool {
         self.module().contains(db, instance)
             || (matches!(self, Self::Attribs | Self::Encode | Self::Decode)
-                && StdAbiModule::AbiGeneric.contains(db, instance))
+                && (StdAbiModule::AbiGeneric.contains(db, instance)
+                    || StdAbiModule::Dispatch.contains(db, instance)))
     }
 
     pub(crate) fn from_def(db: &dyn Db, def: DefId<'_>) -> Option<Self> {
@@ -132,6 +149,8 @@ impl AbiClass {
             Self::MethodArgsSig,
             Self::SigString,
             Self::TypeString,
+            Self::MethodFields,
+            Self::MethodElement,
             Self::Attribs,
             Self::ElementAttribs,
             Self::Encode,
@@ -146,6 +165,8 @@ impl AbiClass {
 pub(crate) enum StdAbiType {
     CalldataWordReader,
     MemoryWordReader,
+    TupleValue,
+    ABITuple,
     Method,
     Payable,
     NonPayable,
@@ -160,6 +181,8 @@ impl StdAbiType {
         match self {
             Self::CalldataWordReader => "CalldataWordReader",
             Self::MemoryWordReader => "MemoryWordReader",
+            Self::TupleValue => "TupleValue",
+            Self::ABITuple => "ABITuple",
             Self::Method => "Method",
             Self::Payable => "Payable",
             Self::NonPayable => "NonPayable",
@@ -172,12 +195,15 @@ impl StdAbiType {
 
     fn module(self) -> StdAbiModule {
         match self {
-            Self::Method | Self::Payable | Self::NonPayable => StdAbiModule::Dispatch,
+            Self::Method | Self::Payable | Self::NonPayable | Self::TupleValue => {
+                StdAbiModule::Dispatch
+            }
             Self::CalldataWordReader
             | Self::MemoryWordReader
             | Self::Proxy
             | Self::Memory
             | Self::Calldata
+            | Self::ABITuple
             | Self::Bytes => StdAbiModule::Std,
         }
     }

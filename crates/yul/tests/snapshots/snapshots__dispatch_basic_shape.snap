@@ -1,6 +1,6 @@
 ---
 source: crates/yul/tests/snapshots.rs
-expression: "render_source(\"dispatch_basic_shape\",\nr#\"\nimport * from std;\nimport * from std.dispatch;\n\ncontract DispatchBasicShape {\n  function id(x : uint256) public returns (uint256) {\n    return x;\n  }\n\n  function answer() public returns (uint256) {\n    return uint256(42);\n  }\n}\n\"#,)"
+expression: "render_source(\"dispatch_basic_shape\",\ninclude_str!(\"../../test-utils/tests/fixtures/frame_tx/dispatch_basic_shape.sol\"),)"
 ---
 object "DispatchBasicShapeDeploy" {
   code {
@@ -214,7 +214,7 @@ object "DispatchBasicShapeDeploy" {
                 {
                   let _v26
                   let _v27
-                  _v27 := usr$dispatch_selector_matches_de46e52b9_pac1c2327ea5e5cd2$Method_dcbe49e39LDispatchNameTy_DispatchBasicShape_id_df55aba5a_NonPayable_da3e44601_uint256_d2edb4603_uint256_d2edb4603_fnLuint256_d2edb4603JRuint256_d2edb4603JJ()
+                  _v27 := usr$dispatch_selector_matches_de46e52b9_pe2ee968e9ec10645$Method_dcbe49e39LDispatchNameTy_DispatchBasicShape_id_df55aba5a_NonPayable_da3e44601_uint256_d2edb4603_uint256_d2edb4603_fnLuint256_d2edb4603JRuint256_d2edb4603JJ()
                   _v26 := _v27
                   switch _v26
                     case false {
@@ -223,7 +223,7 @@ object "DispatchBasicShapeDeploy" {
                         {
                           let _v28
                           let _v29
-                          _v29 := usr$dispatch_selector_matches_de46e52b9_p7a852a95250f1c9a$Method_dcbe49e39LDispatchNameTy_DispatchBasicShape_answer_da50cdb80_NonPayable_da3e44601_unit_uint256_d2edb4603_fnLJRuint256_d2edb4603JJ()
+                          _v29 := usr$dispatch_selector_matches_de46e52b9_p5871d4b903ff7a01$Method_dcbe49e39LDispatchNameTy_DispatchBasicShape_answer_da50cdb80_NonPayable_da3e44601_unit_uint256_d2edb4603_fnLJRuint256_d2edb4603JJ()
                           _v28 := _v29
                           switch _v28
                             case false {
@@ -354,7 +354,7 @@ object "DispatchBasicShapeDeploy" {
         }
         leave
       }
-      function usr$dispatch_selector_matches_de46e52b9_p7a852a95250f1c9a$Method_dcbe49e39LDispatchNameTy_DispatchBasicShape_answer_da50cdb80_NonPayable_da3e44601_unit_uint256_d2edb4603_fnLJRuint256_d2edb4603JJ() -> _v60 {
+      function usr$dispatch_selector_matches_de46e52b9_p5871d4b903ff7a01$Method_dcbe49e39LDispatchNameTy_DispatchBasicShape_answer_da50cdb80_NonPayable_da3e44601_unit_uint256_d2edb4603_fnLJRuint256_d2edb4603JJ() -> _v60 {
         let src$candidate_76
         src$candidate_76 := 2243657065
         let src$selector_77
@@ -368,7 +368,7 @@ object "DispatchBasicShapeDeploy" {
         _v60 := _v63
         leave
       }
-      function usr$dispatch_selector_matches_de46e52b9_pac1c2327ea5e5cd2$Method_dcbe49e39LDispatchNameTy_DispatchBasicShape_id_df55aba5a_NonPayable_da3e44601_uint256_d2edb4603_uint256_d2edb4603_fnLuint256_d2edb4603JRuint256_d2edb4603JJ() -> _v64 {
+      function usr$dispatch_selector_matches_de46e52b9_pe2ee968e9ec10645$Method_dcbe49e39LDispatchNameTy_DispatchBasicShape_id_df55aba5a_NonPayable_da3e44601_uint256_d2edb4603_uint256_d2edb4603_fnLuint256_d2edb4603JRuint256_d2edb4603JJ() -> _v64 {
         let src$candidate_78
         src$candidate_78 := 2101100744
         let src$selector_79

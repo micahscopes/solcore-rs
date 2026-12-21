@@ -17,10 +17,10 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 smallvec = "1"
 # Pin upstream main.
-sonatina-codegen = { git = "https://github.com/fe-lang/sonatina", rev = "498d6a17eb4d5261e6747a58312bae7a1c847c51" }
-sonatina-ir = { git = "https://github.com/fe-lang/sonatina", rev = "498d6a17eb4d5261e6747a58312bae7a1c847c51" }
-sonatina-triple = { git = "https://github.com/fe-lang/sonatina", rev = "498d6a17eb4d5261e6747a58312bae7a1c847c51" }
-sonatina-verifier = { git = "https://github.com/fe-lang/sonatina", rev = "498d6a17eb4d5261e6747a58312bae7a1c847c51" }
+sonatina-codegen = { git = "https://github.com/fe-lang/sonatina", rev = "3bad14c5b3a12b2c2a58cb34d6a6c48e30aa0eaa" }
+sonatina-ir = { git = "https://github.com/fe-lang/sonatina", rev = "3bad14c5b3a12b2c2a58cb34d6a6c48e30aa0eaa" }
+sonatina-triple = { git = "https://github.com/fe-lang/sonatina", rev = "3bad14c5b3a12b2c2a58cb34d6a6c48e30aa0eaa" }
+sonatina-verifier = { git = "https://github.com/fe-lang/sonatina", rev = "3bad14c5b3a12b2c2a58cb34d6a6c48e30aa0eaa" }
 parser = { path = "crates/parser", package = "solcore-parser" }
 hir = { path = "crates/hir", package = "solcore-hir" }
 nameres = { path = "crates/nameres", package = "solcore-nameres" }
@@ -40,12 +40,12 @@ license = "Apache-2.0"
 # This Sonatina revision provides the Bogota target and the draft frame and
 # delegation instructions.
 [patch."https://github.com/fe-lang/sonatina"]
-sonatina-codegen = { git = "https://github.com/micahscopes/sonatina.git", rev = "b4e168c42d67b7649020cd0af5decd03e62f901f" }
-sonatina-ir = { git = "https://github.com/micahscopes/sonatina.git", rev = "b4e168c42d67b7649020cd0af5decd03e62f901f" }
-sonatina-triple = { git = "https://github.com/micahscopes/sonatina.git", rev = "b4e168c42d67b7649020cd0af5decd03e62f901f" }
-sonatina-verifier = { git = "https://github.com/micahscopes/sonatina.git", rev = "b4e168c42d67b7649020cd0af5decd03e62f901f" }
-sonatina-macros = { git = "https://github.com/micahscopes/sonatina.git", rev = "b4e168c42d67b7649020cd0af5decd03e62f901f" }
-sonatina-parser = { git = "https://github.com/micahscopes/sonatina.git", rev = "b4e168c42d67b7649020cd0af5decd03e62f901f" }
+sonatina-codegen = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
+sonatina-ir = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
+sonatina-triple = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
+sonatina-verifier = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
+sonatina-macros = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
+sonatina-parser = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "50b70ad299ebee98fb6be7661978a31f15be9444" }
 
 # Native release builds favor compiler throughput. Browser bundles use the
 # separate `wasm-release` profile below so native and wasm builds do not trade

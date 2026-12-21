@@ -3522,10 +3522,12 @@ name = "solcore-driver"
 version = "0.1.0-alpha"
 dependencies = [
  "annotate-snippets",
+ "dir-test",
  "libc",
  "rustc-hash",
  "salsa",
  "serde_json",
+ "sha2 0.10.9",
  "solcore-compiler",
  "solcore-hir",
  "solcore-hir-ty",
@@ -3538,6 +3540,8 @@ dependencies = [
  "solcore-vfs",
  "solcore-yul",
  "sonatina-codegen",
+ "tempfile",
+ "toml_edit",
  "tracing",
  "tracing-subscriber",
  "url",
@@ -3676,6 +3680,7 @@ name = "solcore-specialize"
 version = "0.1.0-alpha"
 dependencies = [
  "dir-test",
+ "matchcov",
  "rustc-hash",
  "salsa",
  "solcore-hir",
@@ -3761,7 +3766,6 @@ dependencies = [
  "solcore-test-directives",
  "solcore-vfs",
  "solcore-yul",
- "sonatina-codegen",
  "wasm-bindgen",
 ]
 
@@ -3786,7 +3790,7 @@ dependencies = [
 [[package]]
 name = "sonatina-codegen"
 version = "0.1.0"
-source = "git+https://github.com/micahscopes/sonatina.git?rev=b4e168c42d67b7649020cd0af5decd03e62f901f#b4e168c42d67b7649020cd0af5decd03e62f901f"
+source = "git+file:///lab/argot/repos/fe/sonatina.git?rev=50b70ad299ebee98fb6be7661978a31f15be9444#50b70ad299ebee98fb6be7661978a31f15be9444"
 dependencies = [
  "bit-set",
  "cranelift-entity",
@@ -3806,7 +3810,7 @@ dependencies = [
 [[package]]
 name = "sonatina-ir"
 version = "0.1.0"
-source = "git+https://github.com/micahscopes/sonatina.git?rev=b4e168c42d67b7649020cd0af5decd03e62f901f#b4e168c42d67b7649020cd0af5decd03e62f901f"
+source = "git+file:///lab/argot/repos/fe/sonatina.git?rev=50b70ad299ebee98fb6be7661978a31f15be9444#50b70ad299ebee98fb6be7661978a31f15be9444"
 dependencies = [
  "bit-set",
  "bitflags 2.13.0",
@@ -3831,7 +3835,7 @@ dependencies = [
 [[package]]
 name = "sonatina-macros"
 version = "0.1.0"
-source = "git+https://github.com/micahscopes/sonatina.git?rev=b4e168c42d67b7649020cd0af5decd03e62f901f#b4e168c42d67b7649020cd0af5decd03e62f901f"
+source = "git+file:///lab/argot/repos/fe/sonatina.git?rev=50b70ad299ebee98fb6be7661978a31f15be9444#50b70ad299ebee98fb6be7661978a31f15be9444"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3841,7 +3845,7 @@ dependencies = [
 [[package]]
 name = "sonatina-parser"
 version = "0.1.0"
-source = "git+https://github.com/micahscopes/sonatina.git?rev=b4e168c42d67b7649020cd0af5decd03e62f901f#b4e168c42d67b7649020cd0af5decd03e62f901f"
+source = "git+file:///lab/argot/repos/fe/sonatina.git?rev=50b70ad299ebee98fb6be7661978a31f15be9444#50b70ad299ebee98fb6be7661978a31f15be9444"
 dependencies = [
  "annotate-snippets",
  "bimap",
@@ -3862,7 +3866,7 @@ dependencies = [
 [[package]]
 name = "sonatina-triple"
 version = "0.1.0"
-source = "git+https://github.com/micahscopes/sonatina.git?rev=b4e168c42d67b7649020cd0af5decd03e62f901f#b4e168c42d67b7649020cd0af5decd03e62f901f"
+source = "git+file:///lab/argot/repos/fe/sonatina.git?rev=50b70ad299ebee98fb6be7661978a31f15be9444#50b70ad299ebee98fb6be7661978a31f15be9444"
 dependencies = [
  "thiserror",
 ]
@@ -3870,7 +3874,7 @@ dependencies = [
 [[package]]
 name = "sonatina-verifier"
 version = "0.1.0"
-source = "git+https://github.com/micahscopes/sonatina.git?rev=b4e168c42d67b7649020cd0af5decd03e62f901f#b4e168c42d67b7649020cd0af5decd03e62f901f"
+source = "git+file:///lab/argot/repos/fe/sonatina.git?rev=50b70ad299ebee98fb6be7661978a31f15be9444#50b70ad299ebee98fb6be7661978a31f15be9444"
 dependencies = [
  "cranelift-entity",
  "rpds",
