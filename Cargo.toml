@@ -41,12 +41,12 @@ license = "Apache-2.0"
 # unsuffixed Bogota as devnet0, and the draft frame, delegation, and vouch
 # instructions.
 [patch."https://github.com/fe-lang/sonatina"]
-sonatina-codegen = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
-sonatina-ir = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
-sonatina-triple = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
-sonatina-verifier = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
-sonatina-macros = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
-sonatina-parser = { git = "file:///lab/argot/repos/fe/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
+sonatina-codegen = { git = "https://github.com/micahscopes/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
+sonatina-ir = { git = "https://github.com/micahscopes/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
+sonatina-triple = { git = "https://github.com/micahscopes/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
+sonatina-verifier = { git = "https://github.com/micahscopes/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
+sonatina-macros = { git = "https://github.com/micahscopes/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
+sonatina-parser = { git = "https://github.com/micahscopes/sonatina.git", rev = "ae3f922a4330bc712f9d675daa9dc3701ca41d9d" }
 
 # Native release builds favor compiler throughput. Browser bundles use the
 # separate `wasm-release` profile below so native and wasm builds do not trade
